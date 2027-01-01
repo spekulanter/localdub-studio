@@ -16,7 +16,7 @@ INFO = VideoInfo(
 
 @pytest.fixture
 def client(settings: Settings):
-    with TestClient(create_app(settings, start_queue=False)) as c:
+    with TestClient(create_app(settings, start_queue=False), base_url="http://127.0.0.1:8765") as c:
         yield c
 
 

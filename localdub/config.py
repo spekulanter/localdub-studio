@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     data_dir: Path = Field(default_factory=lambda: user_dir("data"))
     api_host: str = "127.0.0.1"  # local only; never bind a public address by default
     api_port: int = 8765
+    # Extra names the server answers to, when it is opened to the network on purpose.
+    allowed_hosts: list[str] = Field(default_factory=list)
     max_upload_mb: int = 4096
     max_job_attempts: int = 3
     # Refuse to start jobs until the required models are installed (the UI offers to download them).

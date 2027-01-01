@@ -35,7 +35,7 @@ def client(tmp_path: Path, monkeypatch):
     s = Settings(
         data_dir=tmp_path / "d", models_dir=tmp_path / "m", ollama_url="http://127.0.0.1:9"
     )
-    with TestClient(create_app(s, start_queue=False)) as c:
+    with TestClient(create_app(s, start_queue=False), base_url="http://127.0.0.1:8765") as c:
         yield c
 
 

@@ -24,7 +24,9 @@ from localdub.api.common import (  # noqa: F401 - re-exported: other modules and
     separation_available,
 )
 from localdub.api.routes import jobs, meta, models, projects, results, segments, update
+from localdub.api.security import SecurityMiddleware
 from localdub.config import Settings
+from localdub.core import updates
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +44,15 @@ def create_app(settings: Settings | None = None, *, start_queue: bool = True) ->
         if ctx.preview_tts is not None:
             ctx.preview_tts.close()
 
-    app = FastAPI(title="LocalDub Studio", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="LocalDub Studio",
+        version=updates.current_version(),
+        lifespan=lifespan,
+        docs_url=None,  # a description of every command is of no use in the window
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.add_middleware(SecurityMiddleware, settings=ctx.settings)
     # what the window, the command line and the tests reach into
     app.state.ctx = ctx
     app.state.db, app.state.jobs, app.state.settings = ctx.db, ctx.jobs, ctx.settings

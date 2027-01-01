@@ -24,7 +24,9 @@ def strict_settings(tmp_path: Path) -> Settings:
 
 @pytest.fixture
 def client(strict_settings: Settings):
-    with TestClient(create_app(strict_settings, start_queue=False)) as c:
+    with TestClient(
+        create_app(strict_settings, start_queue=False), base_url="http://127.0.0.1:8765"
+    ) as c:
         yield c
 
 

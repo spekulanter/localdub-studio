@@ -111,7 +111,9 @@ def test_opening_it_twice_is_harmless(old_install: Settings):
 
 
 def test_the_api_serves_old_projects_and_can_work_on_them(old_install: Settings):
-    with TestClient(create_app(old_install, start_queue=False)) as client:
+    with TestClient(
+        create_app(old_install, start_queue=False), base_url="http://127.0.0.1:8765"
+    ) as client:
         rows = {p["id"]: p for p in client.get("/api/projects").json()}
         assert set(rows) == {1, 2}
         assert rows[1]["source_url"] is None and rows[1]["download_quality"] == "auto"
