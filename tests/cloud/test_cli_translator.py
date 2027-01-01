@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from pathlib import Path
@@ -220,6 +221,18 @@ def test_cancelling_ends_the_program(stage: Stage, model: str) -> None:
     thread.join(timeout=20)
     assert not thread.is_alive() and failed
     assert all(p.poll() is not None for p in running)
+
+
+def test_a_program_that_has_ended_is_not_waited_for_again() -> None:
+    # It still takes what is written to it, as a program does for a moment while it is being ended.
+    script = "import os, time; os.close(1); time.sleep(30)"
+    with base.Running([sys.executable, "-c", script]) as run:
+        assert list(run.messages(20)) == []
+        run.send({"id": 1})
+        started = time.monotonic()
+        assert list(run.messages(10)) == []
+        assert run.rest(10) == ""
+        assert time.monotonic() - started < 5
 
 
 @BOTH

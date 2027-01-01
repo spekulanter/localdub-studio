@@ -233,6 +233,13 @@ class Running:
                 self._lines.put(line)
         self._lines.put(None)
 
+    def _next(self, deadline: float) -> str | None:
+        """The next line, None once the program has ended. queue.Empty when nothing came in time."""
+        line = self._lines.get(timeout=max(deadline - time.monotonic(), 0.01))
+        if line is None:
+            self._lines.put(None)  # whoever listens again must not wait for a program that is gone
+        return line
+
     def write(self, text: str, *, last: bool = False) -> None:
         assert self.proc.stdin is not None
         try:
@@ -251,7 +258,7 @@ class Running:
         deadline = time.monotonic() + timeout
         while True:
             try:
-                line = self._lines.get(timeout=max(deadline - time.monotonic(), 0.01))
+                line = self._next(deadline)
             except queue.Empty:
                 raise Busy(f"No answer within {timeout / 60:.0f} minutes.") from None
             if line is None:
@@ -269,7 +276,7 @@ class Running:
         deadline = time.monotonic() + timeout
         while True:
             try:
-                line = self._lines.get(timeout=max(deadline - time.monotonic(), 0.01))
+                line = self._next(deadline)
             except queue.Empty:
                 raise Busy(f"No answer within {timeout:.0f} seconds.") from None
             if line is None:

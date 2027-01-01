@@ -3,6 +3,11 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
+## [Unreleased]
+
+### Fixed
+- When Codex ends in the middle of a translation, the next try no longer waits a minute for an answer that cannot come.
+
 ## [0.7.4] - 2027-01-02
 
 Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.
