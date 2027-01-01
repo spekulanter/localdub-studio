@@ -39,7 +39,7 @@ export function ProjectList({ projects, selected, onSelect }: Props) {
                 onClick={() => onSelect(p.id)}
                 aria-current={active}
                 className={`group relative w-full rounded-[10px] px-3 py-2 text-left transition-colors ${
-                  active ? "bg-accent-soft" : "hover:bg-inset"
+                  active ? "bg-selected" : "hover:bg-inset"
                 }`}
               >
                 {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent" />}

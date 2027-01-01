@@ -105,6 +105,8 @@ export default function App() {
     const role = models?.models.find((m) => m.id === id)?.role;
     return role !== "ollama" && role !== "translation";
   });
+  // until the first answers are here nothing is wrong yet, only unknown
+  const starting = loadError === null && (options === null || health === null);
   const cloudDefault = isCloud(options?.default_llm) ? cloudOwner(options?.default_llm ?? "").title : null;
 
   // Ollama often starts a little after this window (both start with Windows), and until it answers nobody
@@ -134,7 +136,7 @@ export default function App() {
             <p className="eyebrow">
               Studio
               {health?.version && (
-                <span className="ml-1.5 normal-case tracking-normal" title={t("Program version")}>
+                <span className="version-badge ml-1.5 normal-case tracking-normal" title={t("Program version")}>
                   v{health.version}
                 </span>
               )}
@@ -167,13 +169,15 @@ export default function App() {
 
         <div
           className={`mt-auto flex items-center gap-2 rounded-[10px] border px-3 py-2 text-xs ${
-            health === null ? "border-line text-muted" : ollamaOk || cloudDefault ? "border-ok/30 bg-ok-soft text-ok" : "border-warn/40 bg-warn-soft text-warn"
+            starting || health === null ? "border-line text-muted" : ollamaOk || cloudDefault ? "border-ok/30 bg-ok-soft text-ok" : "border-warn/40 bg-warn-soft text-warn"
           }`}
           role="status"
         >
-          <span className={`size-2 shrink-0 rounded-full ${health === null ? "bg-line-strong" : ollamaOk || cloudDefault ? "bg-ok" : "bg-warn"}`} />
+          <span className={`size-2 shrink-0 rounded-full ${starting || health === null ? "bg-line-strong" : ollamaOk || cloudDefault ? "bg-ok" : "bg-warn"}`} />
           <span className="min-w-0 flex-1">
-            {health === null
+            {starting
+              ? t("Loading…")
+              : health === null
               ? t("Cannot reach the LocalDub server.")
               : cloudDefault
                 ? t("{name} translates new dubs", { name: cloudDefault })
@@ -183,7 +187,7 @@ export default function App() {
                   ? t("Ollama is not installed. Install it on the AI models page: one click.")
                   : t("Ollama is not running. Translation will fail until you start it.")}
           </span>
-          {health !== null && !cloudDefault && !ollamaOk && health.ollama.installed !== false && (
+          {!starting && health !== null && !cloudDefault && !ollamaOk && health.ollama.installed !== false && (
             <button
               className="underline underline-offset-2"
               disabled={startingOllama}

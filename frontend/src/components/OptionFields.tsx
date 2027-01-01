@@ -183,7 +183,7 @@ export function OptionFields({ options, health, value, onChange, lockSource, dis
         </div>
       )}
       <details
-        className="sm:col-span-2 rounded-md border border-line p-3"
+        className="sm:col-span-2 panel"
         open={advancedOpen}
         onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}
       >

@@ -32,33 +32,51 @@
   --bad-soft: #f8dcd8;
   --shadow: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 10px 30px -18px rgb(60 40 10 / 0.35);
   --grain-opacity: 0.22;
+  --focus: var(--accent);
+  --info: #2a62a8;
+  --info-soft: #e1eaf5;
+  --selected: var(--accent-soft);
+  --display: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --logo-from: var(--accent);
+  --logo-to: color-mix(in srgb, var(--accent) 60%, #f2b233);
 }
 
-/* Dark theme: chosen in the app (Auto follows Windows); the attribute is set before first paint. */
+/*
+  Dark theme: chosen in the app (Auto follows Windows); the attribute is set before first paint.
+  A sister of our YouTube Downloader: blue-black glass, hairlines instead of borders, one warm signal for
+  what is live and a calm blue for links, focus and facts. No grain and no serif here.
+*/
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --paper: #0d1117;
-    --surface: #151b24;
-    --inset: #1c2430;
-    --line: #2a3441;
-    --line-strong: #3d4a5c;
-    --ink: #e6edf5;
-    --muted: #93a1b3;
-    --accent: #5b9dff;
-    --accent-hover: #82b4ff;
-    --accent-fg: #06101f;
-    --accent-soft: #14284a;
-    --accent-mix: #8be9fd;
+    --paper: #0b1016;
+    --surface: #151d26;
+    --inset: #1b2530;
+    --line: rgb(211 226 240 / 0.1);
+    --line-strong: rgb(211 226 240 / 0.17);
+    --ink: #eef3f8;
+    --muted: #98a8b8;
+    --accent: #ff6b4a;
+    --accent-hover: #ff8468;
+    --accent-fg: #ffffff;
+    --accent-soft: rgb(255 107 74 / 0.14);
+    --accent-mix: #ffb35c;
+    --focus: #80b5ff;
+    --info: #80b5ff;
+    --info-soft: rgb(128 181 255 / 0.12);
+    --selected: rgb(211 226 240 / 0.07);
     --dub: #4fd1b5;
     --dub-soft: #10342f;
-    --ok: #6fcf93;
-    --ok-soft: #15301f;
-    --warn: #e8b04a;
-    --warn-soft: #3a2b0e;
-    --bad: #ff8a80;
-    --bad-soft: #3c1814;
-    --shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -18px rgb(0 0 0 / 0.8);
-    --grain-opacity: 0.1;
+    --ok: #62d394;
+    --ok-soft: rgb(98 211 148 / 0.13);
+    --warn: #ffd27a;
+    --warn-soft: rgb(255 181 44 / 0.13);
+    --bad: #ff8795;
+    --bad-soft: rgb(255 70 89 / 0.15);
+    --shadow: 0 18px 50px rgb(0 0 0 / 0.32);
+    --grain-opacity: 0;
+    --display: "IBM Plex Sans", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --logo-from: #ff7a58;
+    --logo-to: #dd3f1b;
 }
 
 @theme inline {
@@ -73,6 +91,10 @@
   --color-accent-hover: var(--accent-hover);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
+  --color-focus: var(--focus);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-selected: var(--selected);
   --color-dub: var(--dub);
   --color-dub-soft: var(--dub-soft);
   --color-ok: var(--ok);
@@ -82,7 +104,7 @@
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
   --font-sans: "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-display: var(--display);
   --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
 }
 
@@ -95,6 +117,14 @@ body {
   min-height: 100vh;
   background-image: radial-gradient(1100px 520px at 12% -10%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
   background-attachment: fixed;
+}
+
+[data-theme="dark"] {
+  scrollbar-color: #354453 transparent;
+}
+
+[data-theme="dark"] body {
+  background-image: radial-gradient(1200px 560px at 58% -14%, rgb(55 118 190 / 0.2), transparent 70%);
 }
 
 /* paper grain: its own layer, so the strength can differ between light and dark */
@@ -136,7 +166,7 @@ select.field {
 }
 
 *:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -151,6 +181,10 @@ select.field {
   .card {
     @apply rounded-2xl border border-line bg-surface p-5;
     box-shadow: var(--shadow);
+  }
+  /* a row or a group inside a card */
+  .panel {
+    @apply rounded-md border border-line p-3;
   }
   .card-title {
     @apply font-display text-xl font-semibold text-ink;
@@ -195,12 +229,15 @@ select.field {
   }
   .field:focus {
     outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent);
   }
 
   .alert {
-    @apply rounded-[10px] border p-3 text-sm;
+    @apply rounded-[10px] border border-line-strong p-3 text-sm;
+  }
+  .alert-info {
+    @apply border-info/25 bg-info-soft text-ink;
   }
   .alert-bad {
     @apply border-bad/30 bg-bad-soft text-bad;
@@ -270,7 +307,115 @@ select.field {
     animation: meter-glow 1.6s linear infinite;
     background-image: linear-gradient(90deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 55%, var(--accent-mix)) 45%, var(--accent) 90%);
   }
+}
 
+/* The dark theme changes shapes too, not only colours. In the same layer, so utilities still win. */
+@layer components {
+  [data-theme="dark"] {
+    .font-display {
+      letter-spacing: -0.02em;
+    }
+    .eyebrow {
+      @apply font-sans text-[11px] font-semibold tracking-[0.07em];
+    }
+    .version-badge {
+      @apply rounded-md border border-line bg-inset px-1.5 py-px text-[10px] tabular-nums;
+    }
+    .logo {
+      filter: drop-shadow(0 8px 14px rgb(230 70 34 / 0.3));
+    }
+    .card {
+      @apply rounded-[18px];
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(18px);
+    }
+    .panel {
+      @apply rounded-xl;
+      background: color-mix(in srgb, var(--inset) 45%, transparent);
+    }
+
+    .btn-primary {
+      @apply font-semibold;
+      background: linear-gradient(180deg, #dc4a26, #c03410);
+      box-shadow: 0 1px 0 rgb(255 255 255 / 0.16) inset, 0 8px 20px -4px rgb(214 62 24 / 0.38);
+    }
+    .btn-primary:not(:disabled):hover {
+      filter: brightness(1.07);
+    }
+    .btn-secondary,
+    .tl-btn,
+    .btn-danger {
+      background: color-mix(in srgb, var(--inset) 70%, var(--surface));
+    }
+    .btn-secondary:not(:disabled):hover,
+    .tl-btn:not(:disabled):hover {
+      background: #243140;
+    }
+    :is(a, button).underline {
+      color: var(--info);
+      text-decoration-color: color-mix(in srgb, var(--info) 45%, transparent);
+    }
+    [role="status"] :is(a, button).underline {
+      color: inherit;
+    }
+
+    .field {
+      background-color: color-mix(in srgb, var(--paper) 55%, var(--surface));
+      @apply border-line;
+    }
+    .field:focus {
+      border-color: var(--focus);
+    }
+    /* native boxes are white squares on glass: drawn here instead */
+    input:is([type="checkbox"], [type="radio"]) {
+      appearance: none;
+      flex: none;
+      width: 17px;
+      height: 17px;
+      border: 1px solid rgb(211 226 240 / 0.28);
+      border-radius: 5px;
+      background: color-mix(in srgb, var(--paper) 55%, var(--surface)) center / 12px no-repeat;
+      transition: background-color 150ms, border-color 150ms;
+    }
+    input[type="radio"] {
+      border-radius: 50%;
+    }
+    input:is([type="checkbox"], [type="radio"]):not(:disabled):hover {
+      border-color: var(--focus);
+    }
+    input[type="checkbox"]:checked {
+      border-color: transparent;
+      background-color: #dd4a24;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 6.3 5 8.7l4.6-5.2'/></svg>");
+    }
+    input[type="radio"]:checked {
+      border: 5px solid #dd4a24;
+      background-color: white;
+    }
+    input:is([type="checkbox"], [type="radio"]):disabled {
+      opacity: 0.5;
+    }
+
+    .seg {
+      @apply border-transparent p-1;
+    }
+    .seg > button[aria-selected="true"],
+    .seg > button[aria-pressed="true"] {
+      background: #2b3949;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+    }
+    /* "required" and "edited" are facts, not alarms */
+    .chip-accent {
+      @apply bg-info-soft text-info;
+    }
+    .meter {
+      @apply h-1.5;
+      box-shadow: none;
+    }
+    .meter::after {
+      content: none;
+    }
+  }
 }
 
 @keyframes meter-glow {

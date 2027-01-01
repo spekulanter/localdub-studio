@@ -83,7 +83,7 @@ function AccountCard({ account, selected, onSelect, onProblem }: {
   };
 
   return (
-    <li className="rounded-md border border-line p-3" data-testid={`account-${account.key}`}>
+    <li className="panel" data-testid={`account-${account.key}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium">{account.title}</p>

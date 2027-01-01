@@ -399,9 +399,9 @@ export function Timeline({
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
                     onPointerCancel={() => setDrag(null)}
-                    className={`absolute top-1 flex select-none items-center overflow-hidden rounded-md border bg-surface/90 px-2 text-xs shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    className={`absolute top-1 flex select-none items-center overflow-hidden rounded-md border bg-surface/90 px-2 text-xs shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                       STATUS_BORDER[raw.fit_status ?? ""] ?? "border-line-strong"
-                    } ${selected ? "ring-2 ring-accent" : ""} ${raw.edited ? "bg-accent-soft/70" : ""} ${editable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
+                    } ${selected ? "ring-2 ring-focus" : ""} ${raw.edited ? "bg-accent-soft/70" : ""} ${editable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
                     style={{ left, width: w, height: H_EN - 8, touchAction: "none" }}
                   >
                     {editable && (
@@ -450,7 +450,7 @@ export function Timeline({
                     data-late={late}
                     className={`absolute top-1 overflow-hidden truncate rounded-md border px-2 text-left text-xs ${
                       late ? "border-bad/70 bg-bad-soft text-bad" : "border-dub/50 bg-dub-soft text-dub"
-                    } ${s.id === selectedId ? "ring-2 ring-accent" : ""}`}
+                    } ${s.id === selectedId ? "ring-2 ring-focus" : ""}`}
                     style={{ left: start * zoom, width: Math.max(s.audio_duration * zoom, 6), height: H_SK - 8 }}
                   >
                     {s.translated_text}

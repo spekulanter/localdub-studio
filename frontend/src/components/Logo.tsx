@@ -4,11 +4,11 @@ export function Logo({ size = 36 }: { size?: number }) {
   const left = 0.17;
   const pitch = 0.66 / bars.length;
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="LocalDub Studio" className="shrink-0">
+    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="LocalDub Studio" className="logo shrink-0">
       <defs>
         <linearGradient id="ld-tile" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--accent)" />
-          <stop offset="1" stopColor="color-mix(in srgb, var(--accent) 60%, #f2b233)" />
+          <stop offset="0" stopColor="var(--logo-from)" />
+          <stop offset="1" stopColor="var(--logo-to)" />
         </linearGradient>
       </defs>
       <rect x="2" y="2" width="96" height="96" rx="22" fill="url(#ld-tile)" />

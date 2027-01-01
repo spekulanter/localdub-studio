@@ -173,7 +173,7 @@ function Card({
   const lastOfRequired =
     m.required && data.models.filter((x) => x.role === m.role && x.installed).length === 1;
   return (
-    <li className="rounded-md border border-line p-3" data-testid={`model-${m.id}`}>
+    <li className="panel" data-testid={`model-${m.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-medium">{m.title}</p>
@@ -338,7 +338,7 @@ export function ModelsPanel({ data, onChanged, error, cloudAccounts = false }: P
       </div>
 
       {hw && (
-        <div className="rounded-md border border-line p-3 text-sm" aria-label={t("This computer")}>
+        <div className="panel text-sm" aria-label={t("This computer")}>
           <p>
             <span className="font-medium">{t(hw.gpu?.unified ? "Chip:" : "Graphics card:")}</span>{" "}
             {hw.gpu

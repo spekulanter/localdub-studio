@@ -143,7 +143,7 @@ export function DialogueEditor({ projectId, data, options, llmModel = "", editab
         </div>
       )}
       {speakers.length > 1 && editable && (
-        <fieldset className="rounded-md border border-line p-3">
+        <fieldset className="panel">
           <legend className="px-1 text-sm font-medium">{t("Voice per speaker")}</legend>
           <div className="flex flex-wrap gap-3">
             {speakers.map((sp) => (
@@ -259,7 +259,7 @@ function Row({ seg, projectId, options, adviser, editable, renderVersion, play, 
     <li
       ref={item}
       onClick={() => onSelect?.(seg.id)}
-      className={`rounded-md border p-3 ${seg.stale_edit ? "border-warn" : "border-line"} ${selected ? "ring-2 ring-accent" : ""}`}
+      className={`panel ${seg.stale_edit ? "border-warn" : ""} ${selected ? "ring-2 ring-focus" : ""}`}
     >
       <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted">
         <span className="tabular-nums">
@@ -295,7 +295,7 @@ function Row({ seg, projectId, options, adviser, editable, renderVersion, play, 
                   type="button"
                   disabled={!editable || working}
                   onClick={() => setText(idea)}
-                  className={`w-full rounded-md border px-2 py-1 text-left text-sm hover:border-accent ${idea === text ? "border-accent" : "border-line"}`}
+                  className={`w-full rounded-md border px-2 py-1 text-left text-sm hover:border-focus ${idea === text ? "border-focus" : "border-line"}`}
                 >
                   {idea} <span className="text-xs text-muted">({t("{n} characters", { n: idea.length })})</span>
                 </button>
