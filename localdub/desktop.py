@@ -9,15 +9,18 @@ resumes the next time). If the window component is unavailable the app opens in 
 from __future__ import annotations
 
 import ctypes
+import http.client
+import json
 import logging
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from localdub.config import Settings
 from localdub.core.platform import disable_power_throttling, keep_awake
@@ -53,12 +56,27 @@ ERROR_PAGE = """<!doctype html><meta charset="utf-8"><title>LocalDub Studio</tit
 <p>Details are in <code>{log}</code>.</p>"""
 
 
-def healthy(url: str, timeout: float = 2.0) -> bool:
+def probe(url: str, instance: str, timeout: float = 2.0) -> Literal["ours", "other", "none"]:
+    """Who answers at `url`: LocalDub with the same data folder, somebody else, or nobody.
+
+    The window shows whatever it finds there, so "something answers" is not enough: another
+    program could use the port, or another Windows user's LocalDub with that user's projects.
+    """
     try:
         with urllib.request.urlopen(f"{url}/api/ping", timeout=timeout) as resp:  # noqa: S310
-            return bool(resp.status == 200)
+            data = json.loads(resp.read(4096))
+    except urllib.error.HTTPError:
+        return "other"
     except OSError:
-        return False
+        return "none"
+    except (ValueError, http.client.HTTPException):
+        return "other"
+    same = isinstance(data, dict) and data.get("instance") == instance
+    return "ours" if same else "other"
+
+
+def healthy(url: str, instance: str, timeout: float = 2.0) -> bool:
+    return probe(url, instance, timeout) == "ours"
 
 
 def message_box(text: str, title: str = TITLE) -> None:
@@ -104,8 +122,10 @@ class EmbeddedServer:
         import uvicorn
 
         from localdub.api.app import create_app
+        from localdub.api.common import instance_id
 
         self.app = create_app(settings)
+        self.instance = instance_id(settings)
         self.url = f"http://{settings.api_host}:{settings.api_port}"
         self._server = uvicorn.Server(
             uvicorn.Config(
@@ -134,7 +154,7 @@ class EmbeddedServer:
         while time.monotonic() < deadline:
             if self.error is not None or not self._thread.is_alive():
                 return False
-            if healthy(self.url, 1.0):
+            if healthy(self.url, self.instance, 1.0):
                 return True
             time.sleep(0.25)
         return False
@@ -189,8 +209,20 @@ def run_app(settings: Settings | None = None) -> int:
         _mac_identity()
 
     url = f"http://{settings.api_host}:{settings.api_port}"
+    from localdub.api.common import instance_id
+
+    instance = instance_id(settings)
     server: EmbeddedServer | None = None
-    if not healthy(url):
+    found = probe(url, instance)
+    if found == "other":
+        log.error("Another program answers at %s", url)
+        message_box(
+            f"Another program is using port {settings.api_port} on this computer. It can also be "
+            "LocalDub Studio opened by another user, or an older version that still runs.\n\n"
+            "Close it and open LocalDub Studio again."
+        )
+        return 1
+    if found == "none":
         try:
             server = EmbeddedServer(settings)
             server.start()
@@ -233,7 +265,7 @@ def run_app(settings: Settings | None = None) -> int:
             detail = f"{server.error}" if server.error else "The server did not respond in time."
             window.load_html(ERROR_PAGE.format(message=detail, log=log_path))
             return
-        if server is None and not healthy(url):
+        if server is None and not healthy(url, instance):
             window.load_html(
                 ERROR_PAGE.format(message="The server is not reachable.", log=log_path)
             )

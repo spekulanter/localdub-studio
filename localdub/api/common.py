@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -17,6 +19,7 @@ from localdub.config import Settings
 from localdub.core import usersettings
 from localdub.core.modelmgr.manager import ModelManager
 
+APP_NAME = "LocalDub Studio"
 ALLOWED_SUFFIXES = {".mp4", ".m4v", ".mov", ".mkv"}
 SOURCE_LANGS = {
     "en": "English", "de": "German", "it": "Italian", "es": "Spanish", "ja": "Japanese",
@@ -140,6 +143,12 @@ class SpeakerVoices(BaseModel):
 class PreviewRequest(BaseModel):
     text: str | None = None
     voice: str | None = None
+
+
+def instance_id(settings: Settings) -> str:
+    """Names the data folder a server works with, without giving the folder away."""
+    folder = os.path.normcase(str(settings.data_dir.resolve()))
+    return hashlib.sha256(folder.encode("utf-8")).hexdigest()[:16]
 
 
 def separation_available() -> bool:

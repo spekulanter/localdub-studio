@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 from packaging.version import InvalidVersion, Version
 
+from localdub.core.models import sha256_of
 from localdub.paths import REPO_ROOT
 
 log = logging.getLogger(__name__)
@@ -47,6 +48,12 @@ class Update:
     url: str
     size: int
     sha_url: str
+
+
+@dataclass(frozen=True)
+class Downloaded:
+    path: Path
+    sha256: str  # what the release says, already compared with the file once
 
 
 def current_version() -> str:
@@ -133,7 +140,7 @@ def check(client: httpx.Client | None = None, platform: str | None = None) -> Up
 
 def download(
     update: Update, folder: Path, progress: Progress, client: httpx.Client | None = None
-) -> Path:
+) -> Downloaded:
     """Fetch the installer into `folder` and verify it. Blocking."""
     for u in (update.url, update.sha_url):
         if not u.startswith(DOWNLOAD_PREFIX):
@@ -177,11 +184,23 @@ def download(
     finally:
         if own:
             client.close()
-    return target
+    return Downloaded(target, expected)
 
 
-def launch_installer(path: Path) -> None:
-    """Windows: the setup wizard (it asks for administrator rights). Mac: opens the disk image."""
+def launch_installer(found: Downloaded) -> None:
+    """Windows: the setup wizard (it asks for administrator rights). Mac: opens the disk image.
+
+    The file may have waited in the user's folder for days, and it is about to get administrator
+    rights: make sure it is still the file that was downloaded.
+    """
+    path = found.path
+    try:
+        intact = sha256_of(path) == found.sha256
+    except OSError as exc:
+        raise UpdateError(f"The downloaded update cannot be read: {exc}") from exc
+    if not intact:
+        path.unlink(missing_ok=True)
+        raise UpdateError("The downloaded update was changed on this computer; download it again.")
     try:
         if sys.platform == "win32":
             os.startfile(str(path))  # type: ignore[attr-defined,unused-ignore]  # noqa: S606

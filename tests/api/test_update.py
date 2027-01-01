@@ -99,8 +99,9 @@ def test_network_trouble_is_an_update_error():
 def test_the_download_is_verified_and_kept(tmp_path):
     u = updates.check(github(), "win32")
     seen = []
-    path = updates.download(u, tmp_path / "updates", lambda d, t: seen.append((d, t)), github())
-    assert path.read_bytes() == BLOB and path.name == u.asset
+    found = updates.download(u, tmp_path / "updates", lambda d, t: seen.append((d, t)), github())
+    path = found.path
+    assert path.read_bytes() == BLOB and path.name == u.asset and found.sha256 == DIGEST
     assert seen[-1] == (len(BLOB), len(BLOB))
     assert [p.name for p in path.parent.iterdir()] == [u.asset]  # no .part left
 
@@ -112,12 +113,27 @@ def test_a_damaged_download_is_discarded(tmp_path):
     assert not (tmp_path / "updates").exists()
 
 
+def test_an_installer_changed_after_the_download_is_not_started(tmp_path, monkeypatch):
+    """It waits in the user's folder and then asks for administrator rights."""
+    started: list[str] = []
+    monkeypatch.setattr(updates.sys, "platform", "win32")
+    monkeypatch.setattr(updates.os, "startfile", started.append, raising=False)
+    u = updates.check(github(), "win32")
+    found = updates.download(u, tmp_path / "updates", lambda d, t: None, github())
+    updates.launch_installer(found)
+    assert started == [str(found.path)]
+    found.path.write_bytes(b"MZ something else")
+    with pytest.raises(updates.UpdateError, match="changed"):
+        updates.launch_installer(found)
+    assert len(started) == 1 and not found.path.exists()
+
+
 # ----- through the API ----------------------------------------------------------------------------
 
 
 @pytest.fixture
 def client(settings: Settings):
-    with TestClient(create_app(settings, start_queue=False)) as c:
+    with TestClient(create_app(settings, start_queue=False), base_url="http://127.0.0.1:8765") as c:
         yield c
 
 
@@ -130,7 +146,7 @@ def fake_github(monkeypatch):
 
 def test_the_api_offers_downloads_and_installs(client: TestClient, fake_github, monkeypatch):
     launched = []
-    monkeypatch.setattr(updates, "launch_installer", lambda p: launched.append(p))
+    monkeypatch.setattr(updates, "launch_installer", lambda d: launched.append(d.path))
     state = client.get("/api/update").json()
     assert state["available"] and state["version"] == "9.9.9" and state["current"] == "0.5.2"
     assert client.post("/api/update/install", json={}).status_code == 409  # not downloaded yet

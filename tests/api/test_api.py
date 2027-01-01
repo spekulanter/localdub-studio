@@ -12,7 +12,7 @@ from localdub.config import Settings
 
 @pytest.fixture
 def client(settings: Settings):
-    with TestClient(create_app(settings, start_queue=False)) as c:
+    with TestClient(create_app(settings, start_queue=False), base_url="http://127.0.0.1:8765") as c:
         yield c
 
 
@@ -33,7 +33,7 @@ def test_ping_never_waits_for_ollama(client: TestClient, monkeypatch):
 
     client.app.state.settings.ollama_url = "http://10.255.255.1:11434"  # unroutable: would hang
     t0 = time.monotonic()
-    assert client.get("/api/ping").json() == {"ok": True}
+    assert client.get("/api/ping").json()["ok"] is True
     assert time.monotonic() - t0 < 1.0
 
 

@@ -8,7 +8,14 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from localdub.api.common import SOURCE_LANGS, AppContext, SettingsPatch, separation_available
+from localdub.api.common import (
+    APP_NAME,
+    SOURCE_LANGS,
+    AppContext,
+    SettingsPatch,
+    instance_id,
+    separation_available,
+)
 from localdub.core import updates, usersettings
 from localdub.core.translation import ollama_setup
 from localdub.core.translation.ollama_provider import cached_tags, forget_tags
@@ -21,10 +28,15 @@ def build(ctx: AppContext) -> APIRouter:
     settings = ctx.settings
     version = updates.current_version()  # shown in the window; asked often, read once
 
+    who = instance_id(settings)
+
     @router.get("/api/ping")
-    def ping() -> dict[str, bool]:
-        """Cheap liveness check with no external dependencies (used by the window and launcher)."""
-        return {"ok": True}
+    def ping() -> dict[str, Any]:
+        """Cheap liveness check with no external dependencies (used by the window and launcher).
+
+        `instance` lets the window tell its own server from another program on the same port.
+        """
+        return {"ok": True, "app": APP_NAME, "instance": who}
 
     @router.get("/api/health")
     def health() -> dict[str, Any]:

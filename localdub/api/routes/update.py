@@ -29,7 +29,7 @@ class UpdateService:
         self._update: updates.Update | None = None
         self._error: str | None = None
         self._download: dict[str, Any] = {"status": "idle", "done": 0, "total": 0, "error": None}
-        self._file: Path | None = None
+        self._file: updates.Downloaded | None = None
 
     def view(self) -> dict[str, Any]:
         with self._lock:
@@ -80,9 +80,9 @@ class UpdateService:
                 self._download.update(done=done, total=total or u.size)
 
         try:
-            path = updates.download(u, self._folder, progress)
+            found = updates.download(u, self._folder, progress)
             with self._lock:
-                self._file = path
+                self._file = found
                 self._download["status"] = "ready"
         except updates.UpdateError as exc:
             with self._lock:
@@ -92,11 +92,17 @@ class UpdateService:
             with self._lock:
                 self._download.update(status="error", error=f"{type(exc).__name__}: {exc}")
 
-    def ready_file(self) -> Path | None:
+    def ready_file(self) -> updates.Downloaded | None:
         with self._lock:
-            path = self._file
-            ok = self._download["status"] == "ready" and path is not None and path.is_file()
-        return path if ok else None
+            found = self._file
+            ok = self._download["status"] == "ready" and found is not None and found.path.is_file()
+        return found if ok else None
+
+    def discard(self) -> None:
+        """The file turned out to be unusable: offer the download again."""
+        with self._lock:
+            self._file = None
+            self._download = {"status": "idle", "done": 0, "total": 0, "error": None}
 
 
 def build(ctx: AppContext, service: UpdateService | None = None) -> APIRouter:
@@ -118,8 +124,8 @@ def build(ctx: AppContext, service: UpdateService | None = None) -> APIRouter:
     @router.post("/api/update/install")
     def install_update(body: InstallBody, request: Request) -> dict[str, bool]:
         """Start the downloaded installer, then close the program so it can replace it."""
-        path = svc.ready_file()
-        if path is None:
+        found = svc.ready_file()
+        if found is None:
             raise HTTPException(409, "The update has not been downloaded yet.")
         if ctx.db.any_active() and not body.force:
             raise HTTPException(
@@ -127,8 +133,10 @@ def build(ctx: AppContext, service: UpdateService | None = None) -> APIRouter:
                 "A dubbing job is running or waiting. It is paused and continues after the update.",
             )
         try:
-            updates.launch_installer(path)
+            updates.launch_installer(found)
         except updates.UpdateError as exc:
+            if not found.path.is_file():
+                svc.discard()
             raise HTTPException(409, str(exc)) from exc
         state = request.app.state
 
