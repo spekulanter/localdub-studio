@@ -42,3 +42,7 @@ updates:
       - dependency-name: "nvidia-*"
       # can only be tried on a Mac
       - dependency-name: "mlx*"
+      # numba (speech recognition on a Mac) needs numpy below 2.6; without this the lock falls back to
+      # numba 0.53 from 2021, and the Windows tests do not notice. Remove it once numba allows 2.6.
+      - dependency-name: numpy
+        versions: [">=2.6"]
