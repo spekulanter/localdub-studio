@@ -60,11 +60,12 @@ Legend: [x] done and verified · [~] implemented, not yet verified on real data 
 - [x] Full audit with fixes: docs/AUDIT-2027-01.md
 - [x] Translation and wording suggestions through the user's Claude Code or Codex (opt-in); a whole 40 s dub through Claude, `verify` PASS
 - [x] Run the new CI workflows and the installer build (pre-release 0.6.0)
-- [ ] Decide whether public builds show the accounts (`cloud_accounts`); see docs/LICENSES.md
+- [x] Decide whether public builds show the accounts: shipped switched off, a switch in the app settings (0.7.1)
 - [ ] A long video through Claude or ChatGPT; somebody judges the Slovak
 
 ## 0.7.0 — New window
 - [x] New look of all pages, own player, editor side by side, AI models in four steps; checked on screenshots in both themes and both languages, `e2e` scripts adapted (i18n and youtube not run again)
 - [x] Own title bar on Windows (`window_frame.py`): maximise, restore, minimise, full screen, close and the edges checked on the real window
 - [ ] Drag the window by its bar, snap it, pull its upper edge with a real mouse; display scaling above 100 %; two screens
+- [x] The Mac job builds again; the Windows job updates from the newest normal release with its data
 - [ ] The window on a real Mac

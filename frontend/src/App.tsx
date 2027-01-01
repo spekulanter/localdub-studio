@@ -7,7 +7,7 @@ import { ModelsPanel } from "./components/ModelsPanel";
 import { NewProject } from "./components/NewProject";
 import { ProjectList } from "./components/ProjectList";
 import { ProjectView } from "./components/ProjectView";
-import { cloudOwner, isCloud } from "./lib/accounts";
+import { cloudOwner, isCloud, putAccounts, rememberUse } from "./lib/accounts";
 import { isActive } from "./lib/format";
 import { useFileDrop } from "./lib/ui";
 import { useI18n } from "./i18n";
@@ -97,6 +97,8 @@ export default function App() {
     setSelected("new");
   });
   const [notice, setNotice] = useState<string | null>(null);
+  // "Sign in and choose a model" leads to the step with the accounts; every time anew, also from that very page
+  const [translationVisit, setTranslationVisit] = useState(0);
 
   // The list shows how far every dub is, also the ones that are not open.
   const working = projects.some((p) => isActive(p.latest_job));
@@ -173,6 +175,23 @@ export default function App() {
             /* only this session then */
           }
         }}
+        accounts={options === null ? undefined : options.cloud_accounts === true}
+        onAccounts={(on) => {
+          setNotice(null);
+          api
+            .setCloudAccounts(on)
+            .then(() => {
+              if (on) rememberUse(); // switching it on is the wish to use them
+              putAccounts(null); // asked anew when a page needs them
+              refreshOptions();
+              refreshModels(); // with such a model Ollama is not needed, without it it is
+            })
+            .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+        }}
+        onOpenModels={() => {
+          setTranslationVisit((n) => n + 1);
+          setSelected("models");
+        }}
         onOpenModelsFolder={() => {
           setNotice(null);
           api.openModelsFolder().catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
@@ -184,7 +203,7 @@ export default function App() {
             <Plus className="size-[18px] text-dub" strokeWidth={2} aria-hidden /> {t("New dub")}
           </button>
           <ProjectList projects={projects} selected={selected} onSelect={setSelected} />
-          <button type="button" onClick={() => setSelected("models")} aria-current={selected === "models"} className="nav mt-auto flex-none">
+          <button type="button" onClick={() => { setTranslationVisit(0); setSelected("models"); }} aria-current={selected === "models"} className="nav mt-auto flex-none">
             <Cpu className="size-[19px] flex-none" strokeWidth={1.75} aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{t("AI models")}</span>
@@ -242,6 +261,8 @@ export default function App() {
                 {selected === "models" && (
                   <div key="models" className="rise">
                     <ModelsPanel
+                      key={translationVisit}
+                      firstStep={translationVisit > 0 ? 1 : null}
                       data={models}
                       cloudAccounts={options.cloud_accounts}
                       translator={options.default_llm}

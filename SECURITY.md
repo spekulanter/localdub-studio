@@ -28,7 +28,8 @@ Only the newest release gets fixes.
   lines around the one you are editing. Never the video, its sound, its name or your other files.
 - The programs are started without tools, without your other connected servers, in an empty folder
   and without API keys from the environment, because the dialogue may come from a stranger's video.
-- `LOCALDUB_CLOUD_ACCOUNTS=false` removes the feature from the window and from the server.
+- Off by default. Until you turn it on in the app settings, the window does not offer it and the server
+  refuses it; the programs are not even started.
 
 ## Known limits
 

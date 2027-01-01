@@ -19,6 +19,7 @@ from pathlib import Path
 
 from localdub.api.db import Database
 from localdub.config import Settings
+from localdub.core import usersettings
 from localdub.core.eta import Estimator, Rates, rate_key
 from localdub.core.gpu import register_cuda_dlls
 from localdub.core.platform import (
@@ -110,6 +111,10 @@ def _watch(db: Database, job_id: int, parent_pid: int) -> None:
 
 def run_job(data_dir: Path, job_id: int, parent_pid: int, base: Settings | None = None) -> int:
     base = base or Settings()
+    stored = usersettings.load(data_dir / usersettings.FILE_NAME)  # the switch in the app
+    base = base.model_copy(
+        update={"cloud_accounts": stored.get("cloud_accounts", base.cloud_accounts)}
+    )
     db = Database(data_dir / "localdub.sqlite")
     job = db.get_job(job_id)
     if job is None:

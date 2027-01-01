@@ -123,10 +123,11 @@ def default_providers(settings: Settings) -> Providers:
 
     def translator() -> TranslationProvider:
         if is_cloud(settings.translation_model):
+            from localdub.core.translation.cli.accounts import SWITCHED_OFF
             from localdub.core.translation.cli.translator import CliTranslator
 
             if not settings.cloud_accounts:
-                raise ValueError("Translation with Claude and ChatGPT is switched off.")
+                raise ValueError(SWITCHED_OFF)
             return CliTranslator(
                 settings.translation_model, chars_per_second=settings.chars_per_second
             )

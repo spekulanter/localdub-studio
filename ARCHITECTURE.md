@@ -46,7 +46,8 @@ factories (`pipeline.Providers`) so a model is only loaded when its stage runs.
   `translation.partial.json` (`Resumable` in `core/translation/base.py`) until the stage is complete.
 - `accounts.py` remembers for a minute what the programs say about themselves; asking costs no model call.
 - A model is stored as `@claude/<model>` or `@gpt/<model>`. `is_cloud()` decides everywhere else: such a dub needs no
-  Ollama. `Settings.cloud_accounts` is the one switch that hides the feature.
+  Ollama. `Settings.cloud_accounts` is the one switch of the feature. It is off; the app settings store the user's
+  choice in `user-settings.json`, which the server and the worker process both read.
 
 ## The local server
 `api/security.py` stands before every route: only local host names, no writes from other web pages, size limits

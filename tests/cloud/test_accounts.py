@@ -44,6 +44,7 @@ def settings(tmp_path: Path) -> Settings:
         models_dir=tmp_path / "models",
         ollama_url="http://127.0.0.1:9",  # nobody there
         require_models_before_jobs=True,
+        cloud_accounts=True,
     )
 
 
@@ -139,6 +140,78 @@ def test_a_dub_that_cannot_be_translated_does_not_start(client: TestClient, stag
     r = client.put("/api/accounts/selected", json={"model": "@claude/opus"})
     assert r.status_code == 409
     assert client.put("/api/accounts/selected", json={"model": "gemma"}).status_code == 422
+
+
+def test_it_is_off_until_the_user_wants_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LOCALDUB_CLOUD_ACCOUNTS", raising=False)
+    assert Settings(_env_file=None).cloud_accounts is False  # type: ignore[call-arg]
+
+
+def test_the_switch_in_the_app_works_at_once_and_is_remembered(
+    stage: Stage, settings: Settings
+) -> None:
+    stage.plan(**SIGNED_IN)
+    settings.cloud_accounts = False
+
+    def open_app() -> TestClient:
+        fresh = settings.model_copy(update={"cloud_accounts": False})
+        return TestClient(create_app(fresh, start_queue=False), base_url="http://127.0.0.1:8765")
+
+    pick = {"model": "@claude/opus"}
+    with open_app() as c:
+        refused = c.put("/api/accounts/selected", json=pick)
+        assert refused.status_code == 409 and "switched off" in refused.json()["detail"]
+        assert c.put("/api/settings", json={"max_upload_mb": 9000}).status_code == 200
+        assert c.put("/api/settings", json={"cloud_accounts": "yes"}).status_code == 422
+        assert c.put("/api/settings", json={"cloud_accounts": True}).json() == {
+            "max_upload_mb": 9000, "default_max_upload_mb": 4096, "cloud_accounts": True,
+        }  # fmt: skip
+        assert c.get("/api/accounts").json()["enabled"] is True
+        assert c.put("/api/accounts/selected", json=pick).status_code == 200
+        assert c.get("/api/options").json()["default_llm"] == "@claude/opus"
+    with open_app() as c:  # the next start
+        options = c.get("/api/options").json()
+        assert options["cloud_accounts"] is True and options["max_upload_mb"] == 9000
+        assert options["default_llm"] == "@claude/opus"
+        # the other setting keeps its value, and off means the local model again
+        assert c.put("/api/settings", json={"max_upload_mb": None}).json()["cloud_accounts"] is True
+        assert c.put("/api/settings", json={"cloud_accounts": False}).status_code == 200
+        options = c.get("/api/options").json()
+        assert options["cloud_accounts"] is False
+        assert options["default_llm"] == settings.translation_model
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_worker_follows_the_switch_in_the_app(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, on: bool
+) -> None:
+    """It is a process of its own and reads the settings itself."""
+    from localdub import worker
+    from localdub.api.db import Database
+    from localdub.core import usersettings
+
+    settings.cloud_accounts = not on
+    usersettings.save(settings.data_dir / usersettings.FILE_NAME, {"cloud_accounts": on})
+    db = Database(settings.data_dir / "localdub.sqlite")
+    pid = db.create_project(
+        name="a", original_name="a.mp4", input_rel="input/a.mp4", duration=12.0,
+        source_lang="en", voice="F1", llm_model="@claude/opus", asr_id="whisper-large-v3",
+    )  # fmt: skip
+    job = db.create_job(pid)
+    seen: list[bool] = []
+
+    class Stop(Exception):
+        pass
+
+    def look(base: Settings, project: dict[str, object]) -> Settings:
+        seen.append(base.cloud_accounts)
+        raise Stop
+
+    monkeypatch.setattr(worker, "project_settings", look)
+    monkeypatch.setattr(worker, "_watch", lambda *a: None)
+    with pytest.raises(Stop):
+        worker.run_job(settings.data_dir, int(job["id"] if isinstance(job, dict) else job), 1, settings)
+    assert seen == [on]
 
 
 def test_switched_off_nothing_is_offered(stage: Stage, settings: Settings) -> None:

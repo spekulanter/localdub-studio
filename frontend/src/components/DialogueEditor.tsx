@@ -70,7 +70,8 @@ export function DialogueEditor({ projectId, data, options, llmModel = "", editab
   const speakers = useMemo(() => Array.from(new Set(data?.segments.map((s) => s.speaker_id) ?? [])), [data]);
   const [error, setError] = useState<string | null>(null);
   const offered = options.cloud_accounts === true;
-  const [adviser, setAdviserState] = useState(() => (offered ? firstAdviser(llmModel) : ""));
+  const [chosenAdviser, setAdviserState] = useState(() => firstAdviser(llmModel));
+  const adviser = offered ? chosenAdviser : ""; // the switch in the settings may change while this is open
   const [choosing, setChoosing] = useState(false);
   const accounts = useAccounts(offered && editable && (adviser !== "" || choosing));
   const setAdviser = (model: string) => {

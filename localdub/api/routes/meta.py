@@ -86,7 +86,7 @@ def build(ctx: AppContext) -> APIRouter:
 
     @router.put("/api/settings")
     def put_settings(body: SettingsPatch) -> dict[str, Any]:
-        """Change the upload limit; null puts the default back."""
+        """The upload limit and the switch of the Claude and ChatGPT accounts."""
         value = body.max_upload_mb
         if value is not None and not usersettings.valid_upload_mb(value):
             raise HTTPException(
@@ -94,11 +94,11 @@ def build(ctx: AppContext) -> APIRouter:
                 f"Limit must be between {usersettings.MIN_UPLOAD_MB} and "
                 f"{usersettings.MAX_UPLOAD_MB} MB",
             )
-        settings.max_upload_mb = ctx.default_upload_mb if value is None else value
-        usersettings.save(ctx.user_settings_path, {} if value is None else {"max_upload_mb": value})
+        ctx.change_user_settings(body.model_dump(exclude_unset=True))
         return {
             "max_upload_mb": settings.max_upload_mb,
             "default_max_upload_mb": ctx.default_upload_mb,
+            "cloud_accounts": settings.cloud_accounts,
         }
 
     return router

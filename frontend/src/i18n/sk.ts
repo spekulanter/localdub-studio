@@ -300,6 +300,8 @@ export const sk: Record<string, string> = {
 
   // Claude and ChatGPT accounts
   "Claude and ChatGPT accounts": "Účty Claude a ChatGPT",
+  "Your own subscription can translate. The text of the dialogue is then sent to Anthropic or OpenAI.": "Prekladať môže vaše vlastné predplatné. Text dialógov sa vtedy posiela spoločnosti Anthropic alebo OpenAI.",
+  "Sign in and choose a model": "Prihlásiť sa a vybrať model",
   "Use my Claude or ChatGPT account": "Použiť môj účet Claude alebo ChatGPT",
   "✓ signed in": "✓ prihlásené",
   "not signed in": "neprihlásené",

@@ -142,6 +142,15 @@ describe("the form with a cloud model", () => {
     render(<NewProject options={{ ...options, cloud_accounts: false }} health={health} onCreated={vi.fn()} />);
     expect(screen.queryByText(/is sent to/)).toBeNull();
   });
+
+  it("goes back to the local model when the feature is switched off while the form is open", () => {
+    window.localStorage.setItem("localdub.newdub", JSON.stringify({ llm_model: "@claude/opus" }));
+    const { rerender } = render(<NewProject options={options} health={health} onCreated={vi.fn()} />);
+    expect(screen.getByText(/the text of the dialogue is sent to Anthropic/)).toBeTruthy();
+    rerender(<NewProject options={{ ...options, cloud_accounts: false }} health={health} onCreated={vi.fn()} />);
+    expect(screen.queryByText(/is sent to/)).toBeNull();
+    expect((screen.getByRole("combobox", { name: /Translated by/ }) as HTMLSelectElement).value).toBe("translategemma:4b");
+  });
 });
 
 describe("wording suggestions in the editor", () => {

@@ -329,6 +329,7 @@ const json = (method: string, body?: unknown): RequestInit => ({
 export const api = {
   setUploadLimit: (mb: number | null) =>
     request<{ max_upload_mb: number; default_max_upload_mb: number }>("/api/settings", json("PUT", { max_upload_mb: mb })),
+  setCloudAccounts: (on: boolean) => request<{ cloud_accounts: boolean }>("/api/settings", json("PUT", { cloud_accounts: on })),
   update: (refresh = false) => request<UpdateInfo>(`/api/update${refresh ? "?refresh=true" : ""}`),
   startUpdateDownload: () => request<UpdateInfo>("/api/update/download", json("POST", {})),
   installUpdate: (force: boolean) => request<{ closing: boolean }>("/api/update/install", json("POST", { force })),

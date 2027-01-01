@@ -3,7 +3,24 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
-## [Unreleased]
+## [0.7.1] - 2027-01-01
+
+The first normal release after 0.5.12. It brings everything from the pre-releases 0.6.0 and 0.7.0 (details in the
+[changelog](https://github.com/spekulanter/localdub-studio/blob/main/CHANGELOG.md)), above all:
+
+- **A new window:** everything for a dub on one page, the editor with video, timeline and dialogue side by side, a player
+  that compares the original with the dub, light and dark with one click.
+- **Security:** a web page open in your browser can no longer read or delete your projects. If you use the optional PyTorch
+  packages, the AI models page offers their update (about 3 GB); it closes a serious hole.
+- **Repairs:** quick edits no longer overwrite each other, a cancelled dub no longer runs on, a double click no longer starts
+  two dubs.
+
+Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.
+
+### Changed
+- **The Claude and ChatGPT accounts are off** until you turn them on in the app settings (the icon at the top right). Until then
+  nothing in the program offers them, and translation is local. If you used them in a pre-release, turn them on once; your
+  chosen model comes back.
 
 ### Fixed
 - The Mac version can be built again. 0.7.0 has none: a type check stopped its build.

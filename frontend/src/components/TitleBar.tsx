@@ -10,6 +10,10 @@ interface Props {
   checkUpdates: boolean;
   onCheckUpdates: (on: boolean) => void;
   onOpenModelsFolder: () => void;
+  /** Translation with the user's Claude or ChatGPT account; undefined until the server has said. */
+  accounts?: boolean;
+  onAccounts?: (on: boolean) => void;
+  onOpenModels?: () => void;
 }
 
 /** The three buttons of the window, drawn by the page because the window has no system title bar. */
@@ -33,7 +37,7 @@ function WindowButtons() {
   );
 }
 
-export function TitleBar({ version, checkUpdates, onCheckUpdates, onOpenModelsFolder }: Props) {
+export function TitleBar({ version, checkUpdates, onCheckUpdates, onOpenModelsFolder, accounts, onAccounts, onOpenModels }: Props) {
   const { t, lang, setLang } = useI18n();
   const { pref, setPref, dark } = useTheme();
   const menu = usePopover<HTMLDivElement>();
@@ -74,6 +78,27 @@ export function TitleBar({ version, checkUpdates, onCheckUpdates, onOpenModelsFo
               </span>
               <input type="checkbox" role="switch" className="sw" checked={checkUpdates} onChange={(e) => onCheckUpdates(e.target.checked)} />
             </label>
+            {accounts !== undefined && (
+              <label className="switch nav">
+                <span className="flex-1">
+                  {t("Claude and ChatGPT accounts")}
+                  <span className="hint block font-normal">{t("Your own subscription can translate. The text of the dialogue is then sent to Anthropic or OpenAI.")}</span>
+                </span>
+                <input type="checkbox" role="switch" className="sw" checked={accounts} onChange={(e) => onAccounts?.(e.target.checked)} />
+              </label>
+            )}
+            {accounts === true && (
+              <button
+                type="button"
+                className="nav"
+                onClick={() => {
+                  menu.close();
+                  onOpenModels?.();
+                }}
+              >
+                {t("Sign in and choose a model")}
+              </button>
+            )}
             <button
               type="button"
               className="nav"

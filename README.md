@@ -43,10 +43,10 @@ retime it, drag its edges to resize, or click it to jump there; the lane underne
 really lands. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Claude or ChatGPT instead of the local translation
-On the *AI models* page press *Use my Claude or ChatGPT account*, sign in (the window of Claude Code or Codex opens) and
-choose a model for new dubs. The editor can then also suggest a better or a shorter wording for a line. The use counts
+Off by default. Turn on *Claude and ChatGPT accounts* in the app settings (the icon at the top right), press *Sign in and
+choose a model*, sign in (the window of Claude Code or Codex opens) and choose a model for new dubs. The editor can then also suggest a better or a shorter wording for a line. The use counts
 towards the limits of your plan, and the terms of Anthropic or OpenAI apply to you. What is sent and how the programs are
-closed off: [SECURITY.md](SECURITY.md). `LOCALDUB_CLOUD_ACCOUNTS=false` removes the feature.
+closed off: [SECURITY.md](SECURITY.md). On the command line: `LOCALDUB_CLOUD_ACCOUNTS=true`.
 
 ## Command line
 ```powershell

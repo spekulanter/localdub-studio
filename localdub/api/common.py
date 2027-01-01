@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from localdub import extras
 from localdub.api.db import Database
@@ -77,7 +77,10 @@ class InstallBody(BaseModel):
 
 
 class SettingsPatch(BaseModel):
-    max_upload_mb: int | None
+    """Only fields present in the request are changed; null puts the default back."""
+
+    max_upload_mb: int | None = None
+    cloud_accounts: StrictBool | None = None
 
 
 class ProjectPatch(BaseModel):
@@ -189,9 +192,12 @@ class AppContext:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.default_upload_mb = settings.max_upload_mb
-        self.user_settings_path = settings.data_dir / "user-settings.json"
+        self.default_cloud_accounts = settings.cloud_accounts
+        self.user_settings_path = settings.data_dir / usersettings.FILE_NAME
+        self._user_settings_guard = threading.Lock()
         stored = usersettings.load(self.user_settings_path)
         settings.max_upload_mb = stored.get("max_upload_mb", self.default_upload_mb)
+        settings.cloud_accounts = stored.get("cloud_accounts", self.default_cloud_accounts)
         self.db = Database(settings.data_dir / "localdub.sqlite")
         self.jobs = JobManager(self.db, settings)
         self.accounts = Accounts(settings.cloud_accounts)
@@ -199,6 +205,16 @@ class AppContext:
         self.preview_tts: Any = None  # made on first use, closed when the server stops
         self._edits_guard = threading.Lock()
         self._edits_locks: dict[int, threading.Lock] = {}
+
+    def change_user_settings(self, changes: dict[str, Any]) -> None:
+        """Store what the user changed in the app and use it at once; None means the default."""
+        with self._user_settings_guard:
+            stored = usersettings.load(self.user_settings_path) | changes
+            stored = {k: v for k, v in stored.items() if v is not None}
+            usersettings.save(self.user_settings_path, stored)
+            self.settings.max_upload_mb = stored.get("max_upload_mb", self.default_upload_mb)
+            on = stored.get("cloud_accounts", self.default_cloud_accounts)
+            self.settings.cloud_accounts = self.accounts.enabled = on
 
     # ----- projects --------------------------------------------------------------------------
     def project_dir(self, pid: int) -> Path:

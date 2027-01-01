@@ -156,6 +156,10 @@ export function NewProject({ options, health, onCreated, modelsMissing = false, 
     lastDefault.current = options.default_llm;
     setSettings((s) => ({ ...s, llm_model: options.default_llm }));
   }, [options.default_llm]);
+  // Switched off in the settings while this form was open: back to the model new dubs start with.
+  useEffect(() => {
+    if (!options.cloud_accounts) setSettings((s) => (isCloud(s.llm_model) ? { ...s, llm_model: options.default_llm } : s));
+  }, [options.cloud_accounts, options.default_llm]);
   const cloud = isCloud(settings.llm_model);
   const accounts = useAccounts(options.cloud_accounts === true && cloud);
   const blocked = cloud ? modelsMissingForCloud : modelsMissing;

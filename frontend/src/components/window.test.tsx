@@ -48,6 +48,24 @@ describe("the bar at the top of the window", () => {
     expect(screen.queryByRole("group", { name: "App settings" })).toBeNull();
   });
 
+  it("keeps the accounts behind a switch, and leads to them once it is on", () => {
+    const onAccounts = vi.fn();
+    const onOpenModels = vi.fn();
+    const first = open({ accounts: false, onAccounts, onOpenModels });
+    fireEvent.click(screen.getByRole("button", { name: "App settings" }));
+    expect(screen.queryByRole("button", { name: "Sign in and choose a model" })).toBeNull();
+    const off = screen.getByRole("switch", { name: /Claude and ChatGPT accounts/ }) as HTMLInputElement;
+    expect(off.checked).toBe(false);
+    fireEvent.click(off);
+    expect(onAccounts).toHaveBeenCalledWith(true);
+    first.unmount();
+    open({ accounts: true, onAccounts, onOpenModels });
+    fireEvent.click(screen.getByRole("button", { name: "App settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in and choose a model" }));
+    expect(onOpenModels).toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "App settings" })).toBeNull();
+  });
+
   it("has window buttons only in a window without a system frame", () => {
     open();
     expect(screen.queryByRole("button", { name: "Close the window" })).toBeNull();

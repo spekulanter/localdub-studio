@@ -30,6 +30,8 @@ interface Props {
   cloudAccounts?: boolean;
   /** The model that translates new dubs; "@claude/…" and "@gpt/…" are the user's accounts. */
   translator?: string;
+  /** The step to open with; null: the first one that still needs something. */
+  firstStep?: number | null;
 }
 
 const STATUS_LABEL: Record<ModelInfo["status"], string> = {
@@ -299,10 +301,10 @@ function Card({
   );
 }
 
-export function ModelsPanel({ data, onChanged, error, cloudAccounts = false, translator = "" }: Props) {
+export function ModelsPanel({ data, onChanged, error, cloudAccounts = false, translator = "", firstStep = null }: Props) {
   const t = useT();
   const accounts = useAccounts(false); // only what the section below has already asked for
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number | null>(firstStep);
   const [message, setMessage] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [tag, setTag] = useState("");

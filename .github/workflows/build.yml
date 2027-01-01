@@ -145,6 +145,52 @@ jobs:
           if (Test-Path "$dir\python") { throw 'The uninstaller left the bundled Python behind' }
           Write-Host 'Install, start and uninstall OK'
 
+      - name: Update from the newest normal release, as its users will do it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:ProgramFiles 'LocalDub Studio'
+          Remove-Item (Join-Path $env:LOCALAPPDATA 'LocalDub Studio') -Recurse -Force -ErrorAction SilentlyContinue   # left by the test above
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern '*-Setup.exe' --dir C:\ld-old
+          if ($LASTEXITCODE -ne 0) { throw 'The newest release could not be downloaded' }
+          $old = Get-ChildItem C:\ld-old -Filter 'LocalDub-Studio-*-Setup.exe' | Select-Object -First 1
+          $new = Get-ChildItem release -Filter 'LocalDub-Studio-*-Setup.exe' | Select-Object -First 1
+          function Install($file, $log) {
+            $a = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/COMPONENTS=core', '/TASKS=!desktopicon', "/LOG=$log")
+            $s = Start-Process -FilePath $file -PassThru -Wait -ArgumentList $a
+            if ($s.ExitCode -ne 0) { Get-Content $log -Tail 40; throw "$file exit code $($s.ExitCode)" }
+          }
+          function With-Server([scriptblock]$ask) {
+            $srv = Start-Process -FilePath "$dir\.venv\Scripts\localdub.exe" -ArgumentList 'serve' -PassThru -WindowStyle Hidden -WorkingDirectory $dir
+            try {
+              $health = $null
+              for ($i = 0; $i -lt 40 -and -not $health; $i++) {
+                Start-Sleep -Seconds 2
+                try { $health = Invoke-RestMethod 'http://127.0.0.1:8765/api/health' -TimeoutSec 3 } catch {}
+              }
+              if (-not $health) { throw 'The server did not start' }
+              & $ask $health
+            } finally { taskkill /PID $srv.Id /T /F | Out-Null }
+          }
+          Install $old.FullName 'C:\ld-old.log'
+          With-Server {
+            param($health)
+            Write-Host "Before: $($health.version)"
+            Invoke-RestMethod 'http://127.0.0.1:8765/api/settings' -Method Put -ContentType 'application/json' -Body '{"max_upload_mb": 9000}' | Out-Null
+          }
+          Install $new.FullName 'C:\ld-new.log'
+          $want = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          With-Server {
+            param($health)
+            Write-Host "After: $($health.version)"
+            if ($health.version -ne $want) { throw "Version $($health.version) runs after the update, not $want" }
+            $options = Invoke-RestMethod 'http://127.0.0.1:8765/api/options'
+            if ($options.max_upload_mb -ne 9000) { throw 'The settings of the old version are gone' }
+            if ($options.cloud_accounts -ne $false) { throw 'The Claude and ChatGPT accounts must be off until the user turns them on' }
+          }
+          exit 0
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: LocalDub-Studio-windows

@@ -25,6 +25,10 @@ log = logging.getLogger(__name__)
 
 ABOUT_TTL_S = 60.0
 LIMITS_TTL_S = 300.0
+SWITCHED_OFF = (
+    "Translation with Claude and ChatGPT is switched off. Turn it on in the app settings, "
+    "or choose a local translation model."
+)
 
 
 class Accounts:
@@ -37,7 +41,9 @@ class Accounts:
         self._locks = {k: threading.Lock() for k in self.helpers}
 
     def helper(self, key: str) -> Helper:
-        if not self.enabled or key not in self.helpers:
+        if not self.enabled:
+            raise CliError(SWITCHED_OFF)
+        if key not in self.helpers:
             raise CliError("Translation with Claude and ChatGPT is not available here.")
         return self.helpers[key]
 
