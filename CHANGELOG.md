@@ -3,7 +3,9 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
-## [Unreleased]
+## [0.7.0] - 2027-01-01
+
+A new window. The dubbing itself, your projects and the downloaded models stay as they were. Not tried on a real Mac.
 
 ### Changed
 - **A new look for the whole window.** Two colours carry a meaning everywhere: blue is the original, coral is the Slovak
@@ -11,7 +13,7 @@ has not been tested before relying on a feature.
 - **An own title bar on Windows**, like in our YouTube Downloader: the name, language and light or dark with one click
   each, the other settings behind one icon. Resizing at the edges, snapping and Alt+F4 stay those of Windows. Should it
   fail, the window keeps the system title bar. On a Mac and in a browser nothing changes at the frame.
-- **New dub** fits on one page: a link or a file in the same place, voices and the original sound as tiles, and the start
+- **New dub** is one page: a link or a file in the same place, voices and the original sound as tiles, and the start
   button always in sight. A pasted link is checked by itself, and videos can be dropped anywhere in the window.
 - **The editor** shows the video, the timeline and the dialogue side by side. One line is open at a time; what was typed in
   another one is kept. The line says by how many seconds it is too long. Clicking a line jumps to it in the video.
