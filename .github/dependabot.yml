@@ -1,0 +1,35 @@
+# Proposes updates as pull requests; the Tests workflow checks them. Nothing is merged by itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    groups:
+      minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      minor:
+        update-types: [minor, patch]
+    ignore:
+      # upstream is archived; see AGENTS.md
+      - dependency-name: supertonic
+      # must match each other and are tried on a real graphics card first
+      - dependency-name: torch
+      - dependency-name: ctranslate2
+      - dependency-name: "nvidia-*"
+      # can only be tried on a Mac
+      - dependency-name: "mlx*"
