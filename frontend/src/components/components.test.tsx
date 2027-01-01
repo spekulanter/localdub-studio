@@ -41,7 +41,7 @@ const job = (over: Partial<Job>): Job => ({
 describe("NewProject", () => {
   it("keeps the submit button disabled until a file is chosen, and rejects oversized files", () => {
     render(<NewProject options={options} health={health} onCreated={vi.fn()} />);
-    const submit = screen.getByRole("button", { name: /upload and start/i });
+    const submit = screen.getByRole("button", { name: "Start dubbing" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
 
     const input = screen.getByLabelText("Video file");
@@ -67,11 +67,36 @@ describe("NewProject", () => {
     expect(labels.some((l) => l.startsWith("TranslateGemma 12B") && l.includes("not downloaded"))).toBe(false);
   });
 
-  it("warns that muting removes music", () => {
+  it("says at the choice itself that muting takes the music too", () => {
     render(<NewProject options={options} health={health} onCreated={vi.fn()} />);
-    expect(screen.queryByText(/removes music/)).toBeNull();
-    fireEvent.click(screen.getByLabelText(/Mute completely/));
-    expect(screen.getByText(/removes music/)).toBeTruthy();
+    expect((screen.getByLabelText(/Dub only.*Music and effects go silent too/) as HTMLInputElement).type).toBe("radio");
+  });
+
+  it("takes videos dropped on the window, and lets go of them again", () => {
+    const { rerender } = render(<NewProject options={options} health={health} onCreated={vi.fn()} dropped={null} />);
+    const submit = screen.getByRole("button", { name: "Start dubbing" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    rerender(<NewProject options={options} health={health} onCreated={vi.fn()} dropped={[new File([new Uint8Array(5)], "pustené.mp4")]} />);
+    expect(screen.getByText("pustené.mp4")).toBeTruthy();
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Take the files away" }));
+    expect(screen.queryByText("pustené.mp4")).toBeNull();
+    expect(submit.disabled).toBe(true);
+  });
+
+  it("offers to start Ollama when a local model needs it", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${url.split("?")[0]}`);
+      return new Response(JSON.stringify({ models: [], required_missing: [], busy: false }));
+    }));
+    const onHealthChanged = vi.fn();
+    const down: Health = { ok: true, ollama: { reachable: false, error: "x", models: [], installed: true } };
+    render(<NewProject options={options} health={down} onCreated={vi.fn()} onHealthChanged={onHealthChanged} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start Ollama" }));
+    await waitFor(() => expect(onHealthChanged).toHaveBeenCalledOnce());
+    expect(asked.filter((a) => a.startsWith("POST"))).toEqual(["POST /api/ollama/start"]);
+    vi.unstubAllGlobals();
   });
 });
 
@@ -176,16 +201,31 @@ describe("DialogueEditor", () => {
       return new Response(JSON.stringify(segment({})));
     }));
     renderEditor(data([segment({})]));
-    const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Slovak text for line 1"), { target: { value: "Čau svet" } });
-    expect(save.disabled).toBe(false);
-    fireEvent.click(save);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(patch).toHaveBeenCalled());
     const [url, body] = patch.mock.calls[0] as [string, string];
     expect(url).toBe("/api/projects/1/segments/1");
     expect(JSON.parse(body)).toMatchObject({ translated_text: "Čau svet", voice_id: null, start: 0, end: 2 });
     vi.unstubAllGlobals();
+  });
+
+  it("keeps what was typed in a line while another one is open", () => {
+    renderEditor(data([segment({}), segment({ id: 2, start: 2, end: 4, translated_text: "Dovidenia" })]));
+    fireEvent.change(screen.getByLabelText("Slovak text for line 1"), { target: { value: "Čau svet" } });
+    fireEvent.click(screen.getByRole("button", { name: /Dovidenia/ }));
+    expect(screen.queryByLabelText("Slovak text for line 1")).toBeNull(); // one open line at a time
+    expect(screen.getByLabelText("Slovak text for line 2")).toBeTruthy();
+    expect(screen.getByText("not saved yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Čau svet/ }));
+    expect((screen.getByLabelText("Slovak text for line 1") as HTMLTextAreaElement).value).toBe("Čau svet");
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+  });
+
+  it("says by how much a line is too long", () => {
+    renderEditor(data([segment({ fit_status: "overflow", has_audio: true, placed_start: 0, audio_duration: 2.8 })]));
+    expect(screen.getByText("0.8 s longer than the original")).toBeTruthy();
   });
 
   it("offers re-render only when edits are pending", () => {
@@ -233,7 +273,7 @@ describe("voice cloning consent", () => {
     localStorage.clear();
     render(<NewProject options={{ ...options, separation_available: true }} health={health} onCreated={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Video file"), { target: { files: [new File([new Uint8Array(5)], "a.mp4")] } });
-    const submit = screen.getByRole("button", { name: /upload and start/i }) as HTMLButtonElement;
+    const submit = screen.getByRole("button", { name: "Start dubbing" }) as HTMLButtonElement;
     const consent = screen.getByLabelText(/I have the right to imitate/) as HTMLInputElement;
     expect(consent.checked).toBe(true);
     expect(submit.disabled).toBe(false);
@@ -241,14 +281,14 @@ describe("voice cloning consent", () => {
     expect(submit.disabled).toBe(true);
     fireEvent.click(consent);
     expect(submit.disabled).toBe(false);
-    fireEvent.click(screen.getByLabelText(/sound like the original speaker/));
+    fireEvent.click(screen.getByLabelText(/Sound like the original speaker/));
     expect(screen.queryByLabelText(/I have the right to imitate/)).toBeNull();
     expect(submit.disabled).toBe(false);
   });
 
   it("is unavailable without the optional packages", () => {
     render(<NewProject options={options} health={health} onCreated={vi.fn()} />);
-    expect((screen.getByLabelText(/sound like the original speaker/) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/Sound like the original speaker/) as HTMLInputElement).disabled).toBe(true);
   });
 });
 
@@ -273,6 +313,7 @@ describe("ModelsPanel", () => {
         catalog_version: "2026.10.31",
       },
     );
+  const openStep = (name: RegExp) => fireEvent.click(within(screen.getByRole("group", { name: "Steps" })).getByRole("button", { name }));
   const stubApi = (calls: string[]) =>
     vi.stubGlobal(
       "fetch",
@@ -312,14 +353,34 @@ describe("ModelsPanel", () => {
   it("is a library: roles with descriptions, status, fit for this computer and the choose-if advice", () => {
     render(<ModelsPanel data={library()} onChanged={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Speech recognition" })).toBeTruthy();
-    expect(screen.getByText("Translates.")).toBeTruthy();
     expect(screen.getByText(/RTX 5060 Laptop, 8 GB/)).toBeTruthy();
     expect(screen.getByText("Advanced")).toBeTruthy();
-    expect(screen.getByText("Only partly fits your card")).toBeTruthy();
     expect(screen.getByText("Runs on the processor")).toBeTruthy();
     expect(screen.getByText("In use for new dubs")).toBeTruthy();
+    expect(screen.queryByText("You have 6 GB.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Details of Speech recognition/ }));
     expect(screen.getByText("You have 6 GB.")).toBeTruthy();
+    openStep(/Translates/);
+    expect(screen.getByText("Translates.")).toBeTruthy();
+    expect(screen.getByText("Only partly fits your card")).toBeTruthy();
     expect(screen.getByText(/Model list version 2026\.10\.31/)).toBeTruthy();
+  });
+
+  it("shows the four steps with who does each, and opens the one that needs a download", () => {
+    const data = library();
+    data.required_missing = ["translategemma-12b"];
+    render(<ModelsPanel data={data} onChanged={vi.fn()} />);
+    const steps = within(screen.getByRole("group", { name: "Steps" })).getAllByRole("button");
+    expect(steps).toHaveLength(4);
+    expect(steps[0]?.textContent).toContain("Speech recognition");
+    expect(steps[1]?.textContent).toContain("download needed");
+    expect(steps.map((s) => s.getAttribute("aria-pressed"))).toEqual(["false", "true", "false", "false"]);
+    expect(screen.getByRole("region", { name: "Translation" })).toBeTruthy();
+  });
+
+  it("names the account that translates new dubs", () => {
+    render(<ModelsPanel data={library()} onChanged={vi.fn()} cloudAccounts translator="@claude/opus" />);
+    expect(within(screen.getByRole("group", { name: "Steps" })).getAllByRole("button")[1]?.textContent).toContain("Claude");
   });
 
   it("names an AMD card and says what can use it", () => {
@@ -343,6 +404,7 @@ describe("ModelsPanel", () => {
     await waitFor(() => expect(calls).toContain("POST /api/models/whisper-small-en/select"));
 
     const big = within(screen.getByTestId("model-whisper-large-v3"));
+    fireEvent.click(big.getByRole("button", { name: /^Details of/ }));
     fireEvent.click(big.getByRole("button", { name: "Delete" }));
     expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false); // nothing happens without a confirmation
     fireEvent.click(big.getByRole("button", { name: "Cancel" }));
@@ -355,6 +417,8 @@ describe("ModelsPanel", () => {
   it("warns that deleting an Ollama model affects other programs too", () => {
     const data = resp([model({ id: "translategemma-4b", role: "translation", title: "TG 4B", installed: true, can_delete: true, store_note: "Stored by Ollama" })], { roles });
     render(<ModelsPanel data={data} onChanged={vi.fn()} />);
+    openStep(/Translates/);
+    fireEvent.click(screen.getByRole("button", { name: "Details of TG 4B" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.getByText(/other programs lose this model too/)).toBeTruthy();
     expect(screen.getByText(/only one installed for this step/)).toBeTruthy();
@@ -378,6 +442,7 @@ describe("ModelsPanel", () => {
     expect(screen.getByText("Update available")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
     await waitFor(() => expect(calls).toContain("POST /api/models/whisper-large-v3/update"));
+    fireEvent.click(screen.getByRole("button", { name: /^Details of/ }));
     fireEvent.click(screen.getByRole("button", { name: "Re-download" }));
     await waitFor(() => expect(calls).toContain("POST /api/models/whisper-large-v3/repair"));
     vi.unstubAllGlobals();
@@ -387,6 +452,7 @@ describe("ModelsPanel", () => {
     const calls: string[] = [];
     stubApi(calls);
     render(<ModelsPanel data={library()} onChanged={vi.fn()} />);
+    openStep(/Translates/);
     fireEvent.change(screen.getByLabelText(/Add an Ollama model by name/), { target: { value: "gemma3:12b" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(calls).toContain("POST /api/models/custom-ollama"));
@@ -412,7 +478,7 @@ describe("start is blocked while required models are missing", () => {
   it("disables the upload button and explains why", () => {
     render(<NewProject options={options} health={health} onCreated={vi.fn()} modelsMissing />);
     fireEvent.change(screen.getByLabelText("Video file"), { target: { files: [new File([new Uint8Array(5)], "a.mp4")] } });
-    expect((screen.getByRole("button", { name: /upload and start/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Start dubbing" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Download the AI models first/)).toBeTruthy();
   });
 });

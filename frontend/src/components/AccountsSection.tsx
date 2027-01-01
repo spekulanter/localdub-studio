@@ -14,7 +14,7 @@ function Limits({ account }: { account: Account }) {
     return (
       <button
         type="button"
-        className="btn-ghost btn-sm"
+        className="link text-[13px]"
         disabled={limits === "loading"}
         onClick={() => {
           setLimits("loading");
@@ -25,10 +25,10 @@ function Limits({ account }: { account: Account }) {
       </button>
     );
   }
-  if (limits.length === 0) return <span className="text-xs text-muted">{t("The program did not say how much is used.")}</span>;
+  if (limits.length === 0) return <span className="hint">{t("The program did not say how much is used.")}</span>;
   const span = (minutes: number) => (minutes >= 1440 ? t("{n}-day limit", { n: Math.round(minutes / 1440) }) : t("{n}-hour limit", { n: Math.round(minutes / 60) }));
   return (
-    <ul className="w-full text-xs text-muted">
+    <ul className="hint">
       {limits.map((l) => (
         <li key={l.minutes}>
           {t("{limit}: {percent}% used", { limit: span(l.minutes), percent: Math.round(l.used_percent) })}
@@ -83,77 +83,74 @@ function AccountCard({ account, selected, onSelect, onProblem }: {
   };
 
   return (
-    <li className="panel" data-testid={`account-${account.key}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="font-medium">{account.title}</p>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {account.signed_in ? (
-              <span className="chip chip-ok">
-                {t("✓ signed in")}
-                {account.plan ? ` · ${account.plan}` : ""}
-              </span>
-            ) : (
-              <span className="chip">{account.installed ? t("not signed in") : t("{program} is not installed", { program: account.program })}</span>
-            )}
-            {own !== null && <span className="chip chip-ok">{t("In use for new dubs")}</span>}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {account.installed && !account.signed_in && (
-            <button type="button" className="btn-primary btn-sm" disabled={waiting} onClick={signIn}>
-              {waiting ? t("Waiting for the sign-in…") : t("Sign in to {name}", { name: account.title })}
-            </button>
+    <li className="row" data-testid={`account-${account.key}`}>
+      <div className="min-w-0 flex-[1_1_280px]">
+        <p className="font-medium">{account.title}</p>
+        <p className="hint">
+          {account.signed_in ? (
+            <span className="text-ok">
+              {t("✓ signed in")}
+              {account.plan ? ` · ${account.plan}` : ""}
+            </span>
+          ) : account.installed ? (
+            t("not signed in")
+          ) : (
+            t("{program} is not installed", { program: account.program })
           )}
-          {account.signed_in && model !== "" && (
-            <>
-              <select
-                className="field !w-auto"
-                aria-label={t("{name} model", { name: account.title })}
-                value={model}
-                onChange={(e) => setPicked(e.target.value)}
-              >
-                {account.models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-              {model !== own && (
-                <button type="button" className="btn-secondary btn-sm" onClick={() => onSelect(model)}>
-                  {t("Use for new dubs")}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {own !== null && <span className="pill bg-dub-soft text-dub-ink">{t("In use for new dubs")}</span>}
+        {account.installed && !account.signed_in && (
+          <button type="button" className="btn-secondary btn-sm" disabled={waiting} onClick={signIn}>
+            {waiting ? t("Waiting for the sign-in…") : t("Sign in to {name}", { name: account.title })}
+          </button>
+        )}
+        {account.signed_in && model !== "" && (
+          <>
+            <select className="field field-sm !min-h-10 !w-auto" aria-label={t("{name} model", { name: account.title })} value={model} onChange={(e) => setPicked(e.target.value)}>
+              {account.models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            {model !== own && (
+              <button type="button" className="btn-secondary btn-sm" onClick={() => onSelect(model)}>
+                {t("Use for new dubs")}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {(own !== null || account.signed_in || !account.installed || waiting) && (
+        <div className="basis-full space-y-2">
+          {!account.installed && (
+            <p className="hint">
+              {t("LocalDub talks to {name} through {program}, the official program of its maker. Install it, then press “Check again”.", { name: account.title, program: account.program })}{" "}
+              <a href={account.install_url} target="_blank" rel="noreferrer noopener" className="link">
+                {t("How to install {program}", { program: account.program })}
+              </a>
+            </p>
+          )}
+          {waiting && (
+            <p className="hint" role="status">
+              {t("Finish the sign-in in the window of {program} that has just opened. This page notices it by itself.", { program: account.program })}
+            </p>
+          )}
+          {account.signed_in && account.pays_per_use && (
+            <p className="alert alert-warn">{t("{program} is signed in with an API key, not with a subscription: every translation costs money.", { program: account.program })}</p>
+          )}
+          {account.signed_in && (
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <Limits account={account} />
+              {own !== null && (
+                <button type="button" className="link text-[13px]" onClick={() => onSelect(null)}>
+                  {t("Back to the local model")}
                 </button>
               )}
-            </>
+            </div>
           )}
-          {own !== null && (
-            <button type="button" className="btn-ghost btn-sm" onClick={() => onSelect(null)}>
-              {t("Back to the local model")}
-            </button>
-          )}
-        </div>
-      </div>
-      {!account.installed && (
-        <p className="mt-2 text-sm text-muted">
-          {t("LocalDub talks to {name} through {program}, the official program of its maker. Install it, then press “Check again”.", { name: account.title, program: account.program })}{" "}
-          <a href={account.install_url} target="_blank" rel="noreferrer noopener" className="underline">
-            {t("How to install {program}", { program: account.program })}
-          </a>
-        </p>
-      )}
-      {waiting && (
-        <p className="mt-2 text-sm text-muted" role="status">
-          {t("Finish the sign-in in the window of {program} that has just opened. This page notices it by itself.", { program: account.program })}
-        </p>
-      )}
-      {account.signed_in && account.pays_per_use && (
-        <p className="alert alert-warn mt-2 text-sm">
-          {t("{program} is signed in with an API key, not with a subscription: every translation costs money.", { program: account.program })}
-        </p>
-      )}
-      {account.signed_in && (
-        <div className="mt-2">
-          <Limits account={account} />
         </div>
       )}
     </li>
@@ -191,33 +188,37 @@ export function AccountsSection({ onChanged }: { onChanged: () => void }) {
   };
 
   return (
-    <section aria-label={t("Claude and ChatGPT accounts")} className="space-y-2">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="font-display text-xl font-semibold">
-          {t("Claude and ChatGPT accounts")} <span className="chip">{t("optional")}</span>
-        </h3>
-        {data !== null && (
-          <button type="button" className="btn-ghost btn-sm" onClick={check} disabled={checking}>
-            {checking ? t("Checking…") : t("Check again")}
-          </button>
-        )}
+    <section aria-label={t("Claude and ChatGPT accounts")} className="group-block">
+      <div className="group-head">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="head">{t("Claude and ChatGPT accounts")}</h2>
+          {data !== null && (
+            <button type="button" className="link text-[13px]" onClick={check} disabled={checking}>
+              {checking ? t("Checking…") : t("Check again")}
+            </button>
+          )}
+        </div>
+        <p className="hint">
+          {t("Optional. Your own subscription translates the dialogue and suggests better wording in the editor. Only the text of the dialogue is sent to Anthropic or OpenAI; the video and its sound stay on this computer. You sign in in the program's own window: LocalDub never sees your password.")}
+        </p>
       </div>
-      <p className="text-sm text-muted">
-        {t("Instead of a local model, your own Claude or ChatGPT subscription can translate the dialogue and suggest better wording in the editor. Only the text of the dialogue is sent to Anthropic or OpenAI; the video and its sound stay on this computer. You sign in in the program's own window: LocalDub never sees your password.")}
-      </p>
       {problem && (
-        <p className="alert alert-bad" role="alert">
+        <p className="alert alert-bad mx-3.5" role="alert">
           {problem}
         </p>
       )}
       {data === null && !wanted ? (
-        <button type="button" className="btn-secondary btn-sm" onClick={begin}>
-          {t("Use my Claude or ChatGPT account")}
-        </button>
+        <div className="row">
+          <button type="button" className="btn-secondary btn-sm" onClick={begin}>
+            {t("Use my Claude or ChatGPT account")}
+          </button>
+        </div>
       ) : data === null ? (
-        <p className="text-sm text-muted" role="status">{t("Checking…")}</p>
+        <p className="row hint" role="status">
+          {t("Checking…")}
+        </p>
       ) : (
-        <ul className="space-y-2">
+        <ul>
           {data.accounts.map((a) => (
             <AccountCard key={a.key} account={a} selected={isCloud(data.selected) ? data.selected : null} onSelect={select} onProblem={setProblem} />
           ))}

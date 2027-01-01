@@ -74,10 +74,11 @@ describe("several YouTube links at once", () => {
     }));
     const onCreated = vi.fn();
     render(<NewProject options={options} health={health} onCreated={onCreated} />);
-    fireEvent.click(screen.getByRole("tab", { name: "YouTube link" }));
     fireEvent.change(await screen.findByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/a\nhttps://youtu.be/b" } });
-    fireEvent.click(screen.getByRole("button", { name: "Check links" }));
-    const start = await screen.findByRole("button", { name: "Download and dub 2 videos" });
+    const check = screen.getByRole("button", { name: "Check links" }) as HTMLButtonElement;
+    await waitFor(() => expect(check.disabled).toBe(false));
+    fireEvent.click(check);
+    const start = await screen.findByRole("button", { name: "Dub 2 videos" });
     await waitFor(() => expect((start as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(start);
     await waitFor(() => expect(onCreated).toHaveBeenCalled());

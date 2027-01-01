@@ -1,8 +1,12 @@
+import { FolderOpen, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Health, type Options, type Project, type YoutubeChoice } from "../api";
 import { useT } from "../i18n";
-import { cloudOwner, isCloud } from "../lib/accounts";
-import { OptionFields, type Settings } from "./OptionFields";
+import { isCloud, useAccounts } from "../lib/accounts";
+import { blend, shape } from "../lib/wave";
+import { CloudNote } from "./CloudModels";
+import { LanguagePair, OptionFields, type Settings } from "./OptionFields";
+import { Wave } from "./Wave";
 import { YoutubeSource } from "./YoutubeSource";
 
 interface Props {
@@ -15,6 +19,35 @@ interface Props {
   modelsMissingForCloud?: boolean;
   /** Optional packages were installed: reload what the server can do. */
   onOptionsChanged?: () => void;
+  /** Ollama was started: ask the server again. */
+  onHealthChanged?: () => void;
+  /** Videos dropped somewhere in the window. */
+  dropped?: File[] | null;
+}
+
+/** Translation needs Ollama, and it is installed but does not run. */
+function StartOllama({ onStarted }: { onStarted?: () => void }) {
+  const t = useT();
+  const [starting, setStarting] = useState(false);
+  return (
+    <div className="alert alert-warn flex flex-wrap items-center justify-between gap-3" role="status">
+      <span>{t("Ollama is not running. Translation will fail until you start it.")}</span>
+      <button
+        type="button"
+        className="btn-secondary btn-sm"
+        disabled={starting}
+        onClick={() => {
+          setStarting(true);
+          api.startOllama().catch(() => undefined).finally(() => {
+            setStarting(false);
+            onStarted?.();
+          });
+        }}
+      >
+        {starting ? t("starting…") : t("Start Ollama")}
+      </button>
+    </div>
+  );
 }
 
 function UploadLimit({ options, onChanged }: { options: Options; onChanged?: () => void }) {
@@ -34,36 +67,37 @@ function UploadLimit({ options, onChanged }: { options: Options; onChanged?: () 
       .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)));
   };
   return (
-    <div className="text-xs text-muted">
-      {t("Largest file: {size} (default {def}).", { size: show(options.max_upload_mb), def: show(options.default_max_upload_mb) })}{" "}
+    <>
+      {t("Largest file: {size}.", { size: show(options.max_upload_mb) })}{" "}
       {!editing && (
-        <button type="button" className="underline" onClick={() => { setGb(String(Math.round((options.max_upload_mb / 1024) * 10) / 10)); setEditing(true); }}>
+        <button type="button" className="link" onClick={() => { setGb(String(Math.round((options.max_upload_mb / 1024) * 10) / 10)); setEditing(true); }}>
           {t("Change")}
         </button>
       )}
       {editing && (
-        <span className="mt-1 flex flex-wrap items-center justify-center gap-2">
-          <label className="flex items-center gap-1">
+        <span className="mt-2 flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2">
             {t("Limit in GB")}
-            <input className="field w-24" type="number" min={0.1} step={0.5} value={gb} onChange={(e) => setGb(e.target.value)} />
+            <input className="field field-sm !w-24" type="number" min={0.1} step={0.5} value={gb} onChange={(e) => setGb(e.target.value)} />
           </label>
-          <button type="button" className="btn-primary btn-sm" disabled={!(Number(gb) > 0)} onClick={() => save(Math.round(Number(gb) * 1024))}>
+          <button type="button" className="mini" disabled={!(Number(gb) > 0)} onClick={() => save(Math.round(Number(gb) * 1024))}>
             {t("Save")}
           </button>
-          <button type="button" className="btn-ghost btn-sm" onClick={() => save(null)}>
-            {t("Back to default")}
+          <button type="button" className="mini" onClick={() => save(null)}>
+            {t("Back to default")} ({show(options.default_max_upload_mb)})
           </button>
-          <button type="button" className="btn-ghost btn-sm" onClick={() => setEditing(false)}>
+          <button type="button" className="mini" onClick={() => setEditing(false)}>
             {t("Cancel")}
           </button>
           <span className="basis-full">{t("The video is copied into the app's data folder first; free space there: {size}.", { size: show(options.free_disk_mb) })}</span>
         </span>
       )}
       {problem && <span className="block text-bad">{problem}</span>}
-    </div>
+    </>
   );
 }
 
+const HERO = shape(96, 11);
 const ACCEPT = ".mp4,.m4v,.mov,.mkv,video/mp4";
 const SAVED = "localdub.newdub";
 /** What is remembered between visits. The statement about the right to imitate voices is ticked from the start and stays as the user left it. */
@@ -101,9 +135,8 @@ export function initialSettings(options: Options, saved: Partial<Remembered> = l
   };
 }
 
-export function NewProject({ options, health, onCreated, modelsMissing = false, modelsMissingForCloud = modelsMissing, onOptionsChanged }: Props) {
+export function NewProject({ options, health, onCreated, modelsMissing = false, modelsMissingForCloud = modelsMissing, onOptionsChanged, onHealthChanged, dropped = null }: Props) {
   const t = useT();
-  const [source, setSource] = useState<"file" | "youtube">("file");
   const [youtube, setYoutube] = useState<YoutubeChoice[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
@@ -124,11 +157,17 @@ export function NewProject({ options, health, onCreated, modelsMissing = false, 
     setSettings((s) => ({ ...s, llm_model: options.default_llm }));
   }, [options.default_llm]);
   const cloud = isCloud(settings.llm_model);
+  const accounts = useAccounts(options.cloud_accounts === true && cloud);
   const blocked = cloud ? modelsMissingForCloud : modelsMissing;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (dropped !== null && !busy) setFiles(dropped);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropped]);
+  // Chosen files win: the field for a link is put aside until they are taken away again.
+  const source = files.length > 0 ? "file" : "youtube";
 
   const limit = options.max_upload_mb * 1024 * 1024;
   const tooBig = files.filter((f) => f.size > limit);
@@ -211,116 +250,114 @@ export function NewProject({ options, health, onCreated, modelsMissing = false, 
     }
   }
 
+  const count = source === "file" ? files.length : youtube.length;
+  const wrong = [
+    blocked && t("Download the AI models first (see the notice above)."),
+    settings.clone_voice && !settings.clone_consent && t("Confirm that you may imitate the original voice, or switch that option off."),
+    settings.original_audio === "background" && !options.separation_available && t("Install the extra packages for speech removal above, or choose another option."),
+  ].filter((x) => x !== false);
   return (
-    <form onSubmit={submit} className="card space-y-5">
-      <div>
-        <p className="eyebrow mb-1.5">{t("New dub")}</p>
-        <h2 className="font-display text-[30px] font-semibold leading-tight">{t("Dub a video into Slovak")}</h2>
-        <p className="mt-1 text-sm text-muted">
-          {t("Three steps: choose the video, check the language and voice, press the button.")}{" "}
-          {cloud
-            ? t("Speech recognition and the Slovak voice run on this computer; {name} translates the text.", { name: cloudOwner(settings.llm_model).title })
-            : t("Speech recognition, translation and the Slovak voice all run on this computer.")}
-        </p>
-      </div>
-      <p className="eyebrow">{t("1 · The video")}</p>
-      <div role="tablist" aria-label={t("Where is the video?")} className="seg">
-        {(["file", "youtube"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={source === k}
-            disabled={busy}
-            onClick={() => setSource(k)}
-            className=""
-          >
-            {k === "file" ? t("Video file") : t("YouTube link")}
-          </button>
-        ))}
-      </div>
-      {source === "youtube" && <YoutubeSource onChoice={setYoutube} disabled={busy} />}
-      <div
-        hidden={source !== "file"}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          if (e.dataTransfer.files.length > 0) setFiles(Array.from(e.dataTransfer.files));
-        }}
-        className={`flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-9 text-center transition-colors ${
-          dragging ? "border-accent bg-accent-soft" : "border-line-strong bg-inset/50 hover:bg-inset"
-        }`}
-      >
-        {files.length > 0 ? (
-          <div className="text-sm">
-            {files.length === 1 ? (
-              <p>
-                <strong>{files[0]?.name}</strong> · {((files[0]?.size ?? 0) / 1e6).toFixed(1)} MB
-              </p>
-            ) : (
-              <>
-                <p className="font-medium">{t("{n} videos — they are dubbed one after another", { n: files.length })}</p>
-                <ul className="mt-1 max-h-28 overflow-auto text-xs text-muted">
-                  {files.map((f) => (
-                    <li key={f.name + f.size}>{f.name}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        ) : (
-          <p className="text-sm text-muted">{t("Drop one or more MP4 files here, or")}</p>
-        )}
-        <button type="button" className="btn-secondary" onClick={() => input.current?.click()}>
-          {files.length > 0 ? t("Choose other files") : t("Choose videos")}
-        </button>
-        <input ref={input} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} aria-label={t("Video file")} />
-        <UploadLimit options={options} onChanged={onOptionsChanged} />
-        {tooBig.length > 0 && <p className="text-sm text-bad">{t("{names} is larger than {mb} MB.", { names: tooBig.map((f) => f.name).join(", "), mb: options.max_upload_mb })}</p>}
+    <form onSubmit={submit} className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="title">{t("New dub")}</h1>
+        <LanguagePair options={options} value={settings} onChange={setSettings} disabled={busy} />
       </div>
 
-      <p className="eyebrow">{t("2 · Language and voice")}</p>
+      {!cloud && !blocked && health !== null && !health.ollama.reachable && health.ollama.installed !== false && <StartOllama onStarted={onHealthChanged} />}
+
+      <section className="panel flex flex-col gap-5 !p-[26px] !pb-[22px]" aria-label={t("The video")}>
+        <Wave bars={HERO} color={blend} className="h-28" />
+        {files.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex min-h-11 min-w-0 flex-[1_1_280px] items-center rounded-xl bg-raise py-1 pr-1 pl-3.5">
+              <div className="min-w-0 flex-1">
+                {files.length === 1 ? (
+                  <p className="flex gap-2">
+                    <span className="truncate font-medium">{files[0]?.name}</span>
+                    <span className="flex-none text-muted">{((files[0]?.size ?? 0) / 1e6).toFixed(1)} MB</span>
+                  </p>
+                ) : (
+                  <>
+                    <p className="font-medium">{t("{n} videos, dubbed one after another", { n: files.length })}</p>
+                    <ul className="hint max-h-28 overflow-auto">
+                      {files.map((f) => (
+                        <li key={f.name + f.size} className="truncate">
+                          {f.name}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className="tool"
+                disabled={busy}
+                aria-label={t("Take the files away")}
+                title={t("Take the files away")}
+                onClick={() => {
+                  setFiles([]);
+                  if (input.current) input.current.value = "";
+                }}
+              >
+                <X className="size-[18px]" strokeWidth={1.75} aria-hidden />
+              </button>
+            </div>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => input.current?.click()}>
+              {t("Choose other files")}
+            </button>
+          </div>
+        )}
+        <div hidden={files.length > 0}>
+          <YoutubeSource onChoice={setYoutube} disabled={busy}>
+            <span className="hint self-center">{t("or")}</span>
+            <button type="button" className="btn-secondary" onClick={() => input.current?.click()}>
+              <FolderOpen className="size-[18px]" strokeWidth={1.75} aria-hidden /> {t("Choose a video")}
+            </button>
+          </YoutubeSource>
+        </div>
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            const list = Array.from(e.target.files ?? []);
+            if (list.length > 0) setFiles(list); // closing the dialog without a choice keeps the last one
+          }}
+          aria-label={t("Video file")}
+        />
+        {tooBig.length > 0 && (
+          <p className="text-sm text-bad" role="alert">
+            {t("{names} is larger than {mb} MB.", { names: tooBig.map((f) => f.name).join(", "), mb: options.max_upload_mb })}
+          </p>
+        )}
+        <div className="hint -mt-2">
+          {t("You can also drop videos anywhere in the window, several at once.")} <UploadLimit options={options} onChanged={onOptionsChanged} />
+        </div>
+      </section>
+
       <OptionFields options={options} health={health} value={settings} onChange={setSettings} disabled={busy} onPackagesInstalled={onOptionsChanged} />
-      <p className="eyebrow">{t("3 · Start")}</p>
 
       {error && (
         <p className="alert alert-bad" role="alert">
           {error}
         </p>
       )}
-      <div className="flex items-center gap-3">
-        <button type="submit" disabled={blocked || (source === "file" ? files.length === 0 || tooBig.length > 0 : youtube.length === 0) || busy || (settings.clone_voice && !settings.clone_consent) || (settings.original_audio === "background" && !options.separation_available)} className="btn-primary">
-          {source === "youtube"
-            ? busy
-              ? (progress ?? t("Starting…"))
-              : youtube.length > 1
-                ? t("Download and dub {n} videos", { n: youtube.length })
-                : t("Download and start dubbing")
-            : busy
-              ? (progress ?? t("Uploading…"))
-              : files.length > 1
-                ? t("Upload and dub {n} videos", { n: files.length })
-                : t("Upload and start dubbing")}
+      {/* always in sight: the page is longer than a small window */}
+      <div className="foot">
+        <div className="max-w-[68ch] min-w-0 flex-[1_1_320px] space-y-1">
+          {wrong.map((text) => (
+            <p key={text} className="text-[13px] font-medium text-warn">
+              {text}
+            </p>
+          ))}
+          {cloud ? <CloudNote model={settings.llm_model} accounts={accounts} /> : <p className="hint">{t("Speech recognition, translation and the Slovak voice all run on this computer.")}</p>}
+        </div>
+        <button type="submit" disabled={wrong.length > 0 || count === 0 || tooBig.length > 0 || busy} className="btn-primary min-h-[50px] px-[26px] text-base">
+          {busy ? (progress ?? (source === "file" ? t("Uploading…") : t("Starting…"))) : count > 1 ? t("Dub {n} videos", { n: count }) : t("Start dubbing")}
         </button>
-        {blocked && (
-          <span className="text-xs text-warn">{t("Download the AI models first (see the notice above).")}</span>
-        )}
-        {settings.clone_voice && !settings.clone_consent && (
-          <span className="text-xs text-warn">{t("Voice cloning is on: confirm in Advanced options that you may imitate the voices, or switch it off.")}</span>
-        )}
-        {settings.original_audio === "background" && !options.separation_available && (
-          <span className="text-xs text-warn">{t("Install the extra packages for speech removal above, or choose another option.")}</span>
-        )}
-        <span className="text-xs text-muted">
-          {source === "youtube"
-            ? t("The video is downloaded into this app's local data folder; dubbing happens on your computer.")
-            : t("The video is copied into this app's local data folder and never leaves your computer.")}
-        </span>
       </div>
     </form>
   );

@@ -28,7 +28,7 @@ describe("the Slovak dictionary", () => {
   });
 
   it("translates, substitutes variables and falls back to English", () => {
-    expect(translate("sk", "Ollama connected · {n} models", { n: 3 })).toBe("Ollama pripojená · modelov: 3");
+    expect(translate("sk", "{n} lines", { n: 3 })).toBe("riadkov: 3");
     expect(translate("sk", "Text that nobody translated")).toBe("Text that nobody translated");
     expect(translate("en", "{n} lines", { n: 2 })).toBe("2 lines");
   });
@@ -95,6 +95,7 @@ describe("the interface in Slovak", () => {
       </I18nProvider>,
     );
     expect(screen.getByText("Používa sa pre nové dabingy")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Podrobnosti:/ }));
     fireEvent.click(screen.getByRole("button", { name: "Zmazať" }));
     expect(screen.getByRole("button", { name: "Áno, zmazať" })).toBeTruthy();
   });
@@ -121,7 +122,7 @@ describe("voice samples", () => {
       return new Response("RIFFdata");
     }));
     render(<OptionFields options={options} health={null} value={settings} onChange={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "▶ Listen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Listen to F1" }));
     await waitFor(() => expect(play).toHaveBeenCalled());
     expect(urls).toEqual(["/api/voices/F1/sample"]);
   });
@@ -130,7 +131,7 @@ describe("voice samples", () => {
     stubAudio();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "Download the Slovak voice first." }), { status: 409 })));
     render(<OptionFields options={options} health={null} value={settings} onChange={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "▶ Listen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Listen to F1" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Download the Slovak voice first.");
   });
 });

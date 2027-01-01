@@ -90,22 +90,22 @@ export function UpdateBanner({ enabled }: { enabled: boolean }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {info.page && (
-          <a href={info.page} target="_blank" rel="noreferrer noopener" className="btn-ghost btn-sm">
+          <a href={info.page} target="_blank" rel="noreferrer noopener" className="btn-secondary btn-sm">
             {t("What's new")}
           </a>
         )}
         {(status === "idle" || status === "error") && (
-          <button className="btn-primary btn-sm" onClick={start}>
+          <button type="button" className="btn-primary btn-sm" onClick={start}>
             {t("Download and update ({size})", { size: formatBytes(info.size ?? 0) })}
           </button>
         )}
         {status === "ready" && !closing && (
-          <button className="btn-primary btn-sm" onClick={() => install(asking)}>
+          <button type="button" className="btn-primary btn-sm" onClick={() => install(asking)}>
             {asking ? t("Install anyway") : t("Install now")}
           </button>
         )}
         {!closing && status !== "running" && (
-          <button className="btn-ghost btn-sm" onClick={later}>
+          <button type="button" className="btn-secondary btn-sm" onClick={later}>
             {t("Later")}
           </button>
         )}

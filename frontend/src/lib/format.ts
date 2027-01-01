@@ -7,6 +7,11 @@ export function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** 0.634 as "63%", or "63 %" in Slovak. */
+export function formatPercent(fraction: number, lang: string): string {
+  return new Intl.NumberFormat(lang, { style: "percent" }).format(fraction);
+}
+
 export const STAGE_LABELS: Record<Stage, string> = {
   download: "Downloading from YouTube",
   probe: "Inspecting video",
@@ -68,8 +73,8 @@ export function restartStage(before: Tunable, after: Tunable): Stage | null {
 }
 
 // The order here is the order of the choices on screen: the best result first.
-export const ORIGINAL_AUDIO_LABELS: Record<OriginalAudio, string> = {
-  background: "Remove the speech, keep music and effects",
-  duck: "Keep quietly under the dub",
-  mute: "Mute completely (dub only)",
+export const ORIGINAL_AUDIO_LABELS: Record<OriginalAudio, { name: string; hint: string }> = {
+  background: { name: "Remove the speech", hint: "Music and effects stay" },
+  duck: { name: "Quieter under the dub", hint: "The original can be heard softly" },
+  mute: { name: "Dub only", hint: "Music and effects go silent too" },
 };

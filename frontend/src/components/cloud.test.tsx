@@ -120,7 +120,7 @@ describe("the form with a cloud model", () => {
     expect(await screen.findByText(/Claude Opus 9 translates this dub: the text of the dialogue is sent to Anthropic/)).toBeTruthy();
     expect(screen.queryByText(/translation and the Slovak voice all run on this computer/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Video file"), { target: { files: [file] } });
-    expect((screen.getByRole("button", { name: /upload and start/i }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Start dubbing" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("does not start the programs for somebody who translates locally", () => {
@@ -158,7 +158,7 @@ describe("wording suggestions in the editor", () => {
   it("puts a suggestion into the line but saves nothing by itself", async () => {
     answers["POST /api/projects/1/segments/1/suggest"] = () => ({ options: ["Čaute", "Zdravím svet"] });
     open("@claude/opus");
-    fireEvent.click(await screen.findByRole("button", { name: "Suggest shorter" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Shorter" }));
     fireEvent.click(await screen.findByRole("button", { name: /Čaute/ }));
     expect((screen.getByLabelText("Slovak text for line 1") as HTMLTextAreaElement).value).toBe("Čaute");
     expect(asked("POST /api/projects/1/segments/1/suggest")[0]?.body).toEqual({ model: "@claude/opus", text: "Ahoj svet", kind: "shorter" });
@@ -168,18 +168,18 @@ describe("wording suggestions in the editor", () => {
 
   it("is off for a local dub until somebody is chosen", async () => {
     open("translategemma:4b");
-    expect(screen.queryByRole("button", { name: "Suggest better" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Better" })).toBeNull();
     expect(asked("GET /api/accounts")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: /Let Claude or ChatGPT suggest/ }));
     await screen.findByRole("option", { name: "Claude Haiku 9" });
     fireEvent.change(screen.getByLabelText("Wording suggestions from"), { target: { value: "@claude/haiku" } });
-    expect(screen.getByRole("button", { name: "Suggest better" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Better" })).toBeTruthy();
   });
 
   it("shows why there is no suggestion", async () => {
     answers["POST /api/projects/1/segments/1/suggest"] = () => new Response(JSON.stringify({ detail: "The limit is used up." }), { status: 502 });
     open("@claude/opus");
-    fireEvent.click(screen.getByRole("button", { name: "Suggest better" }));
+    fireEvent.click(screen.getByRole("button", { name: "Better" }));
     expect(await screen.findByText("The limit is used up.")).toBeTruthy();
   });
 

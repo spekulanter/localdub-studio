@@ -13,6 +13,7 @@ const shots = process.argv[3] ?? "../work/shots";
 mkdirSync(shots, { recursive: true });
 const { browser, page } = await launch();
 page.setDefaultTimeout(15000);
+await page.addInitScript(() => localStorage.setItem("localdub.lang", "en"));
 const failures = [];
 const log = (m) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m}`);
 const check = (ok, what) => {

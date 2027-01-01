@@ -1,0 +1,93 @@
+import { Globe, Moon, SlidersHorizontal, Sun } from "lucide-react";
+import { LANGS, useI18n } from "../i18n";
+import { useTheme } from "../i18n/theme";
+import { ownFrame, pressBar, useMaximized, windowAction } from "../lib/appWindow";
+import { usePopover } from "../lib/ui";
+import { Logo } from "./Logo";
+
+interface Props {
+  version?: string;
+  checkUpdates: boolean;
+  onCheckUpdates: (on: boolean) => void;
+  onOpenModelsFolder: () => void;
+}
+
+/** The three buttons of the window, drawn by the page because the window has no system title bar. */
+function WindowButtons() {
+  const { t } = useI18n();
+  const maximized = useMaximized();
+  const glyph = { width: 10, height: 10, fill: "none", stroke: "currentColor", "aria-hidden": true } as const;
+  return (
+    <div className="win">
+      <button type="button" aria-label={t("Minimise")} onClick={() => windowAction("minimize")}>
+        <svg {...glyph}><path d="M0 5.5h10" /></svg>
+      </button>
+      <button type="button" aria-label={maximized ? t("Restore the window") : t("Maximise")} onClick={() => windowAction("maximize")}>
+        <svg {...glyph}><path d={maximized ? "M2.5 2.5v-2h7v7h-2M.5 2.5h7v7h-7z" : "M.5.5h9v9h-9z"} /></svg>
+      </button>
+      <button type="button" aria-label={t("Close the window")} onClick={() => windowAction("close")}>
+        <svg {...glyph}><path d="M.5.5l9 9M9.5.5l-9 9" /></svg>
+      </button>
+      {!maximized && <span className="bar-edge" onPointerDown={(e) => e.button === 0 && windowAction("resize-top")} />}
+    </div>
+  );
+}
+
+export function TitleBar({ version, checkUpdates, onCheckUpdates, onOpenModelsFolder }: Props) {
+  const { t, lang, setLang } = useI18n();
+  const { pref, setPref, dark } = useTheme();
+  const menu = usePopover<HTMLDivElement>();
+  const other = LANGS.find((l) => l.id !== lang) ?? LANGS[0]!;
+  const langText = t("Language: switch to {name}", { name: other.label });
+  const themeText = dark ? t("Switch to the light theme") : t("Switch to the dark theme");
+  const settingsText = t("App settings");
+  return (
+    <header className="bar" onMouseDown={pressBar}>
+      <Logo />
+      <b className="text-[15px] font-semibold tracking-[-0.01em]">LocalDub</b>
+      {version && (
+        <span className="rounded-md bg-raise px-1.5 py-0.5 text-[11px] font-medium text-muted tabular-nums" title={t("Program version")}>
+          {version}
+        </span>
+      )}
+      <button type="button" className="tool ml-1.5 px-2.5 text-[13px] font-semibold" aria-label={langText} title={langText} onClick={() => setLang(other.id)}>
+        <Globe className="size-[17px]" strokeWidth={1.75} aria-hidden /> {lang.toUpperCase()}
+      </button>
+      <button type="button" className="tool" aria-label={themeText} title={themeText} onClick={() => setPref(dark ? "light" : "dark")}>
+        {dark ? <Sun className="size-[18px]" strokeWidth={1.75} aria-hidden /> : <Moon className="size-[18px]" strokeWidth={1.75} aria-hidden />}
+      </button>
+      <span className="flex-1" />
+      <div ref={menu.ref} className="relative mr-1.5">
+        <button type="button" className="tool" aria-label={settingsText} title={settingsText} aria-expanded={menu.open} onClick={menu.toggle}>
+          <SlidersHorizontal className="size-[18px]" strokeWidth={1.75} aria-hidden />
+        </button>
+        {menu.open && (
+          <div className="pop top-[42px] right-0 w-[340px]" role="group" aria-label={settingsText}>
+            <label className="switch nav">
+              <span className="flex-1">{t("Follow the system theme")}</span>
+              <input type="checkbox" role="switch" className="sw" checked={pref === "system"} onChange={(e) => setPref(e.target.checked ? "system" : dark ? "dark" : "light")} />
+            </label>
+            <label className="switch nav">
+              <span className="flex-1">
+                {t("Look for a new version at start")}
+                <span className="hint block font-normal">{t("Asks GitHub, sends nothing else")}</span>
+              </span>
+              <input type="checkbox" role="switch" className="sw" checked={checkUpdates} onChange={(e) => onCheckUpdates(e.target.checked)} />
+            </label>
+            <button
+              type="button"
+              className="nav"
+              onClick={() => {
+                menu.close();
+                onOpenModelsFolder();
+              }}
+            >
+              {t("Open models folder")}
+            </button>
+          </div>
+        )}
+      </div>
+      {ownFrame() && <WindowButtons />}
+    </header>
+  );
+}

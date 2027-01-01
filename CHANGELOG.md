@@ -3,6 +3,23 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
+## [Unreleased]
+
+### Changed
+- **A new look for the whole window.** Two colours carry a meaning everywhere: blue is the original, coral is the Slovak
+  dub. The waveform of the logo is also the progress bar: it turns from blue to coral as the dub gets ready.
+- **An own title bar on Windows**, like in our YouTube Downloader: the name, language and light or dark with one click
+  each, the other settings behind one icon. Resizing at the edges, snapping and Alt+F4 stay those of Windows. Should it
+  fail, the window keeps the system title bar. On a Mac and in a browser nothing changes at the frame.
+- **New dub** fits on one page: a link or a file in the same place, voices and the original sound as tiles, and the start
+  button always in sight. A pasted link is checked by itself, and videos can be dropped anywhere in the window.
+- **The editor** shows the video, the timeline and the dialogue side by side. One line is open at a time; what was typed in
+  another one is kept. The line says by how many seconds it is too long. Clicking a line jumps to it in the video.
+- **The player** compares the original and the dub at the same place, shows the lines as subtitles in the picture, and its
+  full screen really covers the screen.
+- **AI models** are four steps from the speech to the sound, each with who does it.
+- Ollama can be started right from the new-dub page when it is needed.
+
 ## [0.6.0] - 2027-01-01
 
 A security and repair release after a full audit ([docs/AUDIT-2027-01.md](docs/AUDIT-2027-01.md)), with one new feature.

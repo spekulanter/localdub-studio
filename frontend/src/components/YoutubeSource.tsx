@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type YoutubeChoice, type YoutubeInfo, type YoutubeStatus } from "../api";
 import { useT } from "../i18n";
 import { formatTime } from "../lib/format";
@@ -17,15 +17,16 @@ const BROWSER_LABELS: Record<string, string> = {
   chrome: "Google Chrome",
   firefox: "Mozilla Firefox",
 };
-const field = "field";
-
 interface Props {
   /** The checked links and their options (only the ones that work); empty while there is nothing to download. */
   onChoice: (choices: YoutubeChoice[]) => void;
   disabled?: boolean;
+  /** What stands next to the empty field: the other way to choose a video. */
+  children?: ReactNode;
 }
 
 const MAX_LINKS = 50;
+const linksIn = (text: string) => Array.from(new Set(text.split(/\s+/).filter(Boolean))).slice(0, MAX_LINKS);
 
 interface Item {
   url: string;
@@ -33,7 +34,7 @@ interface Item {
   error?: string;
 }
 
-export function YoutubeSource({ onChoice, disabled }: Props) {
+export function YoutubeSource({ onChoice, disabled, children }: Props) {
   const t = useT();
   const toolsIntro = (size: string) =>
     t("Importing from YouTube needs two small programs, yt-dlp and Deno (about {size}). They are downloaded from their official GitHub pages and checked against the publishers' SHA-256.", { size });
@@ -47,15 +48,27 @@ export function YoutubeSource({ onChoice, disabled }: Props) {
   const [updating, setUpdating] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
 
+  // Asking starts yt-dlp, so nobody is asked before the field is used.
+  const [wanted, setWanted] = useState(false);
   const loadStatus = () => {
     api.youtubeStatus().then(setStatus).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
-  useEffect(loadStatus, []);
+  useEffect(() => {
+    if (wanted) loadStatus();
+  }, [wanted]);
 
   // Every check gets a number; an answer that arrives after the links changed is ignored.
   const latest = useRef(0);
 
-  const links = Array.from(new Set(text.split(/\s+/).filter(Boolean))).slice(0, MAX_LINKS);
+  const links = linksIn(text);
+  // A pasted link is checked at once; if yt-dlp has not answered yet, as soon as it does.
+  const [pasted, setPasted] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (pasted === null || !status?.installed) return;
+    setPasted(null);
+    void check(pasted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pasted, status]);
 
   const choices = (list: Item[], q = quality, c = cookies): YoutubeChoice[] =>
     list.flatMap((i) => (i.info ? [{ url: i.url, quality: q, cookies_browser: c, info: i.info }] : []));
@@ -68,8 +81,8 @@ export function YoutubeSource({ onChoice, disabled }: Props) {
     onChoice([]);
   };
 
-  async function check() {
-    if (links.length === 0) return;
+  async function check(wantedLinks = links) {
+    if (wantedLinks.length === 0) return;
     const mine = ++latest.current;
     setChecking(true);
     setError(null);
@@ -77,7 +90,7 @@ export function YoutubeSource({ onChoice, disabled }: Props) {
     onChoice([]);
     const found: Item[] = [];
     try {
-      for (const link of links) {
+      for (const link of wantedLinks) {
         let item: Item;
         try {
           const info = await api.youtubeInfo(link, cookies);
@@ -109,49 +122,48 @@ export function YoutubeSource({ onChoice, disabled }: Props) {
     }
   }
 
-  if (!status) return <p className="text-sm text-muted">{t("Checking the YouTube tools…")}</p>;
-
-  if (!status.installed) {
-    return (
-      <div className="rounded-lg border border-line p-4">
-        <h3 className="mb-1 font-medium">{t("One-time setup for YouTube links")}</h3>
-        <InstallNotice ids={["youtube"]} intro={toolsIntro} onInstalled={loadStatus} />
-        {error && <p className="mt-2 text-sm text-bad" role="alert">{error}</p>}
-      </div>
-    );
-  }
-
+  const given = links.length > 0;
+  const ready = status?.installed === true;
   return (
-    <fieldset disabled={disabled} className="space-y-3">
-      <label className="block text-sm">
-        <span className="mb-1 block font-medium">{t("YouTube links (one per line)")}</span>
+    <fieldset disabled={disabled} className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-start gap-2.5">
         <textarea
-          rows={3}
-          placeholder="https://www.youtube.com/watch?v=…"
+          rows={Math.min(5, Math.max(1, text.split("\n").length))}
+          placeholder={t("Paste a YouTube link")}
           value={text}
+          onFocus={() => setWanted(true)}
           onChange={(e) => {
-            setText(e.target.value);
+            const next = e.target.value;
+            setWanted(true);
+            setText(next);
             if (items.length > 0 || error || checking) reset();
+            if ((e.nativeEvent as InputEvent).inputType === "insertFromPaste") setPasted(linksIn(next));
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
+            if (e.key === "Enter" && !e.shiftKey && ready) {
+              e.preventDefault(); // Shift + Enter starts another line
               void check();
             }
           }}
-          className={field}
+          className="field min-w-0 flex-[1_1_280px] resize-none"
           aria-label={t("YouTube links (one per line)")}
         />
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => void check()} disabled={links.length === 0 || checking} className="btn-secondary shrink-0">
+        {!given ? (
+          children
+        ) : (
+          <button type="button" onClick={() => void check()} disabled={checking || !ready} className="btn-secondary">
             {checking ? t("Checking…") : links.length > 1 ? t("Check links") : t("Check link")}
           </button>
-          <span className="text-xs text-muted">
-            {links.length > 1 ? t("{n} links; they are dubbed one after another.", { n: links.length }) : t("Paste several links to dub them all in turn (Ctrl + Enter checks).")}
-          </span>
-        </div>
-      </label>
+        )}
+      </div>
 
+      {given && !status && !error && <p className="hint">{t("Checking the YouTube tools…")}</p>}
+      {given && status && !status.installed && (
+        <div className="rounded-xl border border-line p-3.5">
+          <h3 className="mb-1 font-medium">{t("One-time setup for YouTube links")}</h3>
+          <InstallNotice ids={["youtube"]} intro={toolsIntro} onInstalled={loadStatus} />
+        </div>
+      )}
       {error && (
         <p className="alert alert-bad" role="alert">
           {error}
@@ -159,24 +171,21 @@ export function YoutubeSource({ onChoice, disabled }: Props) {
       )}
 
       {items.length > 0 && (
-        <ul className="space-y-2">
+        <ul className="grid gap-2.5 @min-[700px]/page:grid-cols-2">
           {items.map((it) =>
             it.info ? (
-              <li key={it.url} className="flex gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3" data-testid="youtube-card">
+              <li key={it.url} className="flex min-w-0 gap-3 rounded-xl bg-raise p-2.5" data-testid="youtube-card">
                 {it.info.thumbnail && (
-                  <img src={it.info.thumbnail} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-16 w-28 shrink-0 rounded-md bg-inset object-cover" />
+                  <img src={it.info.thumbnail} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-16 w-28 flex-none rounded-lg object-cover" />
                 )}
-                <div className="min-w-0 text-sm">
-                  <p className="line-clamp-2 font-medium">{it.info.title}</p>
-                  <p className="text-muted">
-                    {[it.info.uploader, it.info.duration ? formatTime(it.info.duration) : null].filter(Boolean).join(" · ")}
-                  </p>
-                  <p className="mt-1 text-xs text-ok">{t("✓ The link works.")}</p>
+                <div className="min-w-0 self-center">
+                  <p className="line-clamp-2 leading-snug font-medium">{it.info.title}</p>
+                  <p className="hint truncate">{[it.info.uploader, it.info.duration ? formatTime(it.info.duration) : null].filter(Boolean).join(" · ")}</p>
                 </div>
               </li>
             ) : (
-              <li key={it.url} className="alert alert-bad" role="alert">
-                <span className="break-all font-mono text-xs">{it.url}</span>
+              <li key={it.url} className="alert alert-bad min-w-0" role="alert">
+                <span className="font-mono text-xs break-all">{it.url}</span>
                 <br />
                 {it.error}
               </li>
@@ -185,61 +194,65 @@ export function YoutubeSource({ onChoice, disabled }: Props) {
         </ul>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">
-          <span className="mb-1 block font-medium">{t("Video quality")}</span>
-          <select
-            className={field}
-            value={quality}
-            onChange={(e) => {
-              setQuality(e.target.value);
-              if (items.some((i) => i.info)) onChoice(choices(items, e.target.value));
-            }}
-          >
-            {status.qualities.map((q) => (
-              <option key={q} value={q}>
-                {t(QUALITY_LABELS[q] ?? q)}
-              </option>
-            ))}
-          </select>
-          <span className="mt-1 block text-xs text-muted">{t("Dubbing does not need more than 1080p.")}</span>
-        </label>
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium">{t("Age-restricted or members-only video?")}</summary>
-          <label className="mt-2 block">
-            <span className="mb-1 block">{t("Use cookies from")}</span>
-            <select
-              className={field}
-              value={cookies}
-              onChange={(e) => {
-                setCookies(e.target.value);
-                reset();
-              }}
-            >
-              {status.browsers.map((b) => (
-                <option key={b} value={b}>
-                  {t(BROWSER_LABELS[b] ?? b)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="mt-1 text-xs text-muted">
-            {t("yt-dlp reads your own browser's sign-in on this computer. The cookies are not stored or sent anywhere else.")}
-          </p>
-        </details>
-      </div>
-
-      <p className="text-xs text-muted">
-        {t("Only use videos you have the right to download and dub. Downloading can be against YouTube's terms of service.")}
-      </p>
-      <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        yt-dlp {status.yt_dlp.version ?? "?"}
-        <button type="button" onClick={() => void update()} disabled={updating} className="underline disabled:opacity-50">
-          {updating ? t("Updating…") : t("Update yt-dlp")}
-        </button>
-        {updateMessage && <span role="status">{updateMessage}</span>}
-        <span>{t("(if downloads suddenly stop working, updating usually fixes it)")}</span>
-      </p>
+      {given && ready && (
+        <>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex items-center gap-2.5 text-[13px] font-medium">
+              {t("Video quality")}
+              <select
+                className="field field-sm !w-auto font-normal"
+                value={quality}
+                onChange={(e) => {
+                  setQuality(e.target.value);
+                  if (items.some((i) => i.info)) onChoice(choices(items, e.target.value));
+                }}
+              >
+                {status.qualities.map((q) => (
+                  <option key={q} value={q}>
+                    {t(QUALITY_LABELS[q] ?? q)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="hint min-w-0 flex-1">
+              {links.length > 1 ? t("{n} links; they are dubbed one after another.", { n: links.length }) : t("Put several links on separate lines to dub them all in turn.")}{" "}
+              {t("Only use videos you have the right to download and dub. Downloading can be against YouTube's terms of service.")}
+            </p>
+          </div>
+          <details>
+            <summary className="cursor-pointer text-[13px] font-medium text-muted hover:text-ink">{t("The link does not work?")}</summary>
+            <div className="mt-2.5 space-y-2.5">
+              <label className="flex flex-wrap items-center gap-2.5 text-[13px] font-medium">
+                {t("Age-restricted or members-only video: use the sign-in from")}
+                <select
+                  className="field field-sm !w-auto font-normal"
+                  aria-label={t("Use cookies from")}
+                  value={cookies}
+                  onChange={(e) => {
+                    setCookies(e.target.value);
+                    reset();
+                  }}
+                >
+                  {status.browsers.map((b) => (
+                    <option key={b} value={b}>
+                      {t(BROWSER_LABELS[b] ?? b)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="hint">{t("yt-dlp reads your own browser's sign-in on this computer. The cookies are not stored or sent anywhere else.")}</p>
+              <p className="hint flex flex-wrap items-center gap-x-2">
+                <span>yt-dlp {status.yt_dlp.version ?? "?"}</span>
+                <button type="button" onClick={() => void update()} disabled={updating} className="link">
+                  {updating ? t("Updating…") : t("Update yt-dlp")}
+                </button>
+                {updateMessage && <span role="status">{updateMessage}</span>}
+                <span>{t("(if downloads suddenly stop working, updating usually fixes it)")}</span>
+              </p>
+            </div>
+          </details>
+        </>
+      )}
     </fieldset>
   );
 }

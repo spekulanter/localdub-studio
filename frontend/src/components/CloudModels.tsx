@@ -29,13 +29,13 @@ export function CloudNote({ model, accounts }: { model: string; accounts: Accoun
   const t = useT();
   if (!isCloud(model)) return null;
   return (
-    <p className="alert alert-info flex items-start gap-2.5" role="note">
-      <CloudUpload className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
+    <p className="flex items-start gap-2.5 text-[13px] leading-[1.45]" role="note">
+      <CloudUpload className="mt-px size-[18px] flex-none text-dub" strokeWidth={1.75} aria-hidden />
       <span>
         {t("{model} translates this dub: the text of the dialogue is sent to {company} and counts towards your plan. The video and its sound never leave this computer.", {
-        model: cloudName(model, accounts),
-        company: cloudOwner(model).company,
-      })}
+          model: cloudName(model, accounts),
+          company: cloudOwner(model).company,
+        })}
       </span>
     </p>
   );

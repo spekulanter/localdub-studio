@@ -46,7 +46,7 @@ describe("Timeline", () => {
     expect(block(1).style.left).toBe("80px");
     expect(block(1).style.width).toBe("160px");
     expect(screen.getByTitle(/Ahoj/)).toBeTruthy();
-    expect(screen.queryByTitle(/Third/)).toBeNull(); // line 3 has no audio yet
+    expect(screen.getAllByTitle(/Third/)).toEqual([block(3)]); // line 3 has no audio yet
   });
 
   it("marks Slovak speech that runs past its window", () => {

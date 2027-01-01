@@ -235,8 +235,8 @@ the form says so, and the feature is meant for videos the user may download and 
 ## Web UI fonts and icons (bundled, offline)
 | Component | Version | Licence |
 |---|---|---|
-| Fraunces (variable) via `@fontsource-variable/fraunces` | 5.3.0 | SIL Open Font License 1.1 |
-| IBM Plex Sans / IBM Plex Mono via `@fontsource/ibm-plex-*` | 5.3.0 | SIL Open Font License 1.1 |
+| Geist (variable) via `@fontsource-variable/geist` | 5.3.0 | SIL Open Font License 1.1 |
+| Geist Mono (variable) via `@fontsource-variable/geist-mono` | 5.3.0 | SIL Open Font License 1.1 |
 | Lucide icons via `lucide-react` | 1.98.0 | ISC |
 
 The font files (Latin and Latin Extended subsets, so Slovak diacritics work) are part of the built UI; the

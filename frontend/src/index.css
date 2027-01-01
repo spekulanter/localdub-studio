@@ -3,445 +3,502 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
-  LocalDub Studio design system: a dubbing booth.
-  Warm paper and ink by day, a dim console by night. One loud colour (signal orange-red) is kept for
-  what is live: the playhead, the primary action, the progress meter. Slovak speech is deep teal.
+  LocalDub Studio design system.
+  Two colours carry a meaning everywhere: blue is the original, coral is the Slovak dub. Nothing else is
+  blue or coral, so a waveform, a track or a switch says by itself which voice it belongs to.
+  The mark of the app, a waveform, is also its progress bar: blue turns into coral as the dub gets ready.
+  The dark theme is a sister of our YouTube Downloader; the light one is plain white.
 */
 
 :root {
   color-scheme: light;
-  --paper: #f2eee5;
-  --surface: #fbf9f3;
-  --inset: #ece6d8;
-  --line: #ded6c4;
-  --line-strong: #c7bda5;
-  --ink: #1d1a14;
-  --muted: #6b6455;
-  --accent: #de4a1c;
-  --accent-hover: #c43d13;
-  --accent-fg: #ffffff;
-  --accent-soft: #fbe3d9;
-  --accent-mix: #f2b233;
-  --dub: #0d6a61;
-  --dub-soft: #d5ebe6;
-  --ok: #2e7d4e;
-  --ok-soft: #dcefe2;
-  --warn: #a8690a;
-  --warn-soft: #f8e8c6;
+  --bg: #ffffff;
+  --side: #f6f7f8;
+  --panel: #ffffff;
+  --raise: #eff1f3;
+  --line: #e3e6ea;
+  --line-strong: #cdd3da;
+  --ink: #10171f;
+  --muted: #566370;
+  --dub: #f0532d;
+  --dub-ink: #bd3710;
+  --dub-soft: #fdebe5;
+  --orig: #3d84ee;
+  --orig-ink: #1f5fc0;
+  --orig-soft: #e7f0fd;
+  --action: #cf4019;
+  --action-hover: #b93512;
+  --ok: #15803d;
+  --ok-soft: #e3f4e9;
+  --warn: #92590a;
+  --warn-soft: #fdf1d8;
   --bad: #b3261e;
-  --bad-soft: #f8dcd8;
-  --shadow: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 10px 30px -18px rgb(60 40 10 / 0.35);
-  --grain-opacity: 0.22;
-  --focus: var(--accent);
-  --info: #2a62a8;
-  --info-soft: #e1eaf5;
-  --selected: var(--accent-soft);
-  --display: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --logo-from: var(--accent);
-  --logo-to: color-mix(in srgb, var(--accent) 60%, #f2b233);
+  --bad-soft: #fbe5e3;
+  --lift: 0 14px 40px rgb(16 23 31 / 0.08);
+  --pop: 0 20px 60px rgb(16 23 31 / 0.18);
+  --panel-shadow: none;
 }
 
-/*
-  Dark theme: chosen in the app (Auto follows Windows); the attribute is set before first paint.
-  A sister of our YouTube Downloader: blue-black glass, hairlines instead of borders, one warm signal for
-  what is live and a calm blue for links, focus and facts. No grain and no serif here.
-*/
 :root[data-theme="dark"] {
-    color-scheme: dark;
-    --paper: #0b1016;
-    --surface: #151d26;
-    --inset: #1b2530;
-    --line: rgb(211 226 240 / 0.1);
-    --line-strong: rgb(211 226 240 / 0.17);
-    --ink: #eef3f8;
-    --muted: #98a8b8;
-    --accent: #ff6b4a;
-    --accent-hover: #ff8468;
-    --accent-fg: #ffffff;
-    --accent-soft: rgb(255 107 74 / 0.14);
-    --accent-mix: #ffb35c;
-    --focus: #80b5ff;
-    --info: #80b5ff;
-    --info-soft: rgb(128 181 255 / 0.12);
-    --selected: rgb(211 226 240 / 0.07);
-    --dub: #4fd1b5;
-    --dub-soft: #10342f;
-    --ok: #62d394;
-    --ok-soft: rgb(98 211 148 / 0.13);
-    --warn: #ffd27a;
-    --warn-soft: rgb(255 181 44 / 0.13);
-    --bad: #ff8795;
-    --bad-soft: rgb(255 70 89 / 0.15);
-    --shadow: 0 18px 50px rgb(0 0 0 / 0.32);
-    --grain-opacity: 0;
-    --display: "IBM Plex Sans", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-    --logo-from: #ff7a58;
-    --logo-to: #dd3f1b;
+  color-scheme: dark;
+  --bg: #0b1016;
+  --side: #0f151d;
+  --panel: #141c26;
+  --raise: #1d2733;
+  --line: rgb(211 226 240 / 0.1);
+  --line-strong: rgb(211 226 240 / 0.19);
+  --ink: #eef3f8;
+  --muted: #9dacbb;
+  --dub: #ff6f4e;
+  --dub-ink: #ff8a6d;
+  --dub-soft: rgb(255 111 78 / 0.15);
+  --orig: #5c9dff;
+  --orig-ink: #8fbcff;
+  --orig-soft: rgb(92 157 255 / 0.15);
+  --action: #cf4019;
+  --action-hover: #e04a20;
+  --ok: #62d394;
+  --ok-soft: rgb(98 211 148 / 0.13);
+  --warn: #ffd27a;
+  --warn-soft: rgb(255 181 44 / 0.13);
+  --bad: #ff8795;
+  --bad-soft: rgb(255 70 89 / 0.15);
+  --lift: 0 18px 50px rgb(0 0 0 / 0.34);
+  --pop: 0 20px 60px rgb(0 0 0 / 0.5);
+  --panel-shadow: var(--lift);
 }
 
 @theme inline {
-  --color-paper: var(--paper);
-  --color-surface: var(--surface);
-  --color-inset: var(--inset);
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-panel: var(--panel);
+  --color-raise: var(--raise);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-fg: var(--accent-fg);
-  --color-accent-soft: var(--accent-soft);
-  --color-focus: var(--focus);
-  --color-info: var(--info);
-  --color-info-soft: var(--info-soft);
-  --color-selected: var(--selected);
   --color-dub: var(--dub);
+  --color-dub-ink: var(--dub-ink);
   --color-dub-soft: var(--dub-soft);
+  --color-orig: var(--orig);
+  --color-orig-ink: var(--orig-ink);
+  --color-orig-soft: var(--orig-soft);
+  --color-action: var(--action);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
-  --font-sans: "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: var(--display);
-  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+  --font-sans: "Geist Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Cascadia Mono", Consolas, monospace;
 }
 
 html {
-  background: var(--paper);
+  background: var(--bg);
 }
 
 body {
-  @apply bg-paper font-sans text-ink antialiased;
-  min-height: 100vh;
-  background-image: radial-gradient(1100px 520px at 12% -10%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%);
-  background-attachment: fixed;
+  @apply bg-bg font-sans text-[15px] leading-normal text-ink antialiased;
 }
 
 [data-theme="dark"] {
   scrollbar-color: #354453 transparent;
 }
 
-[data-theme="dark"] body {
-  background-image: radial-gradient(1200px 560px at 58% -14%, rgb(55 118 190 / 0.2), transparent 70%);
-}
-
-/* paper grain: its own layer, so the strength can differ between light and dark */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: var(--grain-opacity);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .35  0 0 0 0 .3  0 0 0 0 .22  0 0 0 1.2 -.2'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
-}
-
-#root {
-  position: relative;
-  z-index: 1;
-}
-
-input[type="checkbox"],
-input[type="radio"] {
-  accent-color: var(--accent);
-}
-
-select.field {
-  appearance: none;
-  padding-right: 2.25rem;
-  background-repeat: no-repeat;
-  background-position: right 0.8rem center;
-  background-size: 12px;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%236b6455' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 4.5 6 8l3.5-3.5'/></svg>");
-}
-
-[data-theme="dark"] select.field {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2393a1b3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 4.5 6 8l3.5-3.5'/></svg>");
-}
-
 ::selection {
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--dub) 32%, transparent);
 }
 
 *:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--orig);
   outline-offset: 2px;
 }
 
+/* The window: a bar on top, below it the projects and the page, each scrolling on its own. */
+.shell {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.shell-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+}
+.shell-side {
+  @apply flex min-h-0 flex-col gap-1.5 overflow-y-auto border-r border-line bg-side px-3 pt-4 pb-3;
+}
+.shell-main {
+  container: page / inline-size;
+  overflow-y: auto;
+}
+.page {
+  @apply mx-auto flex max-w-[1320px] flex-col gap-5 pt-7 pb-8;
+  padding-inline: clamp(16px, 2.6vw, 36px);
+}
+
+/* only a browser can be this narrow: the program's own window is at least 1000 px wide */
+@media (max-width: 760px) {
+  .shell {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .shell-body {
+    display: block;
+  }
+  .shell-side {
+    @apply border-r-0 border-b;
+  }
+}
+
 @layer components {
-  .font-display {
-    font-variation-settings: "opsz" 72, "SOFT" 30;
-    letter-spacing: -0.01em;
+  .bar {
+    @apply relative z-30 flex h-12 flex-none items-center gap-2.5 border-b border-line bg-side pl-3 select-none;
   }
-  .eyebrow {
-    @apply font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-muted;
+  /* the strip that resizes the window from above; it lies over the bar that moves it */
+  .bar-edge {
+    @apply absolute inset-x-0 top-0 z-10 h-[5px] cursor-ns-resize;
   }
-  .card {
-    @apply rounded-2xl border border-line bg-surface p-5;
-    box-shadow: var(--shadow);
+  .tool {
+    @apply inline-flex h-[34px] min-w-[34px] items-center justify-center gap-1.5 rounded-[9px] text-muted transition-colors hover:bg-raise hover:text-ink disabled:opacity-45 disabled:hover:bg-transparent;
   }
-  /* a row or a group inside a card */
-  .panel {
-    @apply rounded-md border border-line p-3;
+  .tool[aria-pressed="true"],
+  .tool[aria-expanded="true"] {
+    @apply bg-raise text-ink;
   }
-  .card-title {
-    @apply font-display text-xl font-semibold text-ink;
+  .win {
+    @apply flex self-stretch;
+  }
+  .win > button {
+    @apply grid w-[46px] place-items-center text-ink hover:bg-raise;
+  }
+  .win > button:last-child:hover {
+    background: #c42b1c;
+    color: #fff;
   }
 
-  .btn,
+  .title {
+    @apply text-[30px] leading-[1.12] font-semibold tracking-[-0.025em] text-balance;
+  }
+  .title-sm {
+    @apply text-[26px] leading-[1.15] font-semibold tracking-[-0.022em];
+  }
+  .head {
+    @apply text-base leading-snug font-semibold tracking-[-0.01em];
+  }
+  .hint {
+    @apply text-[13px] leading-[1.45] text-muted;
+  }
+
+  .panel {
+    @apply rounded-[18px] border border-line bg-panel p-[18px];
+    box-shadow: var(--panel-shadow);
+  }
+
   .btn-primary,
   .btn-secondary,
-  .btn-ghost,
-  .btn-danger,
-  .tl-btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-[10px] border border-transparent px-3.5 py-2 text-sm font-medium transition-[background,border-color,transform,box-shadow] duration-150 select-none disabled:cursor-not-allowed disabled:opacity-50;
-  }
-  .btn:not(:disabled):active,
-  .btn-primary:not(:disabled):active,
-  .btn-secondary:not(:disabled):active,
-  .btn-ghost:not(:disabled):active,
-  .btn-danger:not(:disabled):active {
-    transform: translateY(1px);
+  .btn-danger {
+    @apply inline-flex min-h-11 items-center justify-center gap-2.5 rounded-xl px-[18px] font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply bg-accent text-accent-fg hover:bg-accent-hover;
-    box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 6px 14px -8px var(--accent);
+    @apply bg-action text-white;
   }
-  .btn-secondary,
-  .tl-btn {
-    @apply border-line-strong bg-surface text-ink hover:bg-inset;
+  .btn-primary:not(:disabled):hover {
+    background: var(--action-hover);
   }
-  .btn-ghost {
-    @apply text-muted hover:bg-inset hover:text-ink;
+  .btn-secondary {
+    @apply bg-raise text-ink;
+  }
+  .btn-secondary:not(:disabled):hover {
+    background: color-mix(in srgb, var(--raise) 84%, var(--ink));
   }
   .btn-danger {
-    @apply border-line-strong bg-surface text-bad hover:bg-bad-soft;
+    @apply bg-bad-soft text-bad;
   }
-  .btn-sm,
-  .tl-btn {
-    @apply px-2.5 py-1 text-[13px];
+  .btn-sm {
+    @apply min-h-10 rounded-[10px] px-3.5 text-[13px];
+  }
+  /* quiet actions inside a panel */
+  .mini {
+    @apply inline-flex min-h-9 items-center gap-1.5 rounded-[10px] border border-line bg-panel px-3 text-[13px] font-medium whitespace-nowrap transition-colors hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .link {
+    @apply text-orig-ink underline decoration-current/40 underline-offset-[3px] hover:decoration-current disabled:opacity-50;
+  }
+
+  .nav {
+    @apply flex min-h-11 w-full items-center gap-[11px] rounded-xl px-3 py-1.5 text-left font-medium transition-colors;
+  }
+  .nav:not(:disabled):hover {
+    background: color-mix(in srgb, var(--raise) 60%, transparent);
+  }
+  .nav[aria-current="true"] {
+    background: var(--raise);
+  }
+  .thumb {
+    @apply flex h-9 w-11 flex-none items-center justify-center gap-0.5 rounded-[9px] bg-raise;
+  }
+  .nav[aria-current="true"] .thumb {
+    background: var(--panel);
   }
 
   .field {
-    @apply w-full rounded-[10px] border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/70 disabled:opacity-60;
+    @apply min-h-11 w-full rounded-xl border border-line-strong bg-bg px-3.5 text-ink placeholder:text-muted disabled:opacity-60;
+  }
+  textarea.field {
+    @apply py-[9px] leading-normal;
   }
   .field:focus {
-    outline: none;
-    border-color: var(--focus);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent);
+    outline: 2px solid var(--orig);
+    outline-offset: -1px;
+    border-color: transparent;
+  }
+  .field-sm {
+    @apply min-h-9 rounded-[10px] px-2.5 text-[13px];
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2.1rem;
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 12px;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237d8b99' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 4.5 6 8l3.5-3.5'/></svg>");
+  }
+
+  /* a choice out of a few: a real radio button, drawn as a tile */
+  .choice {
+    @apply relative flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-line px-3 py-2 text-left transition-colors;
+  }
+  .choice > input {
+    @apply absolute inset-0 size-full cursor-pointer appearance-none rounded-xl;
+  }
+  .choice:hover {
+    border-color: var(--line-strong);
+  }
+  .choice:has(> input:checked),
+  .choice[aria-pressed="true"] {
+    border-color: var(--dub);
+    background: var(--dub-soft);
+  }
+  .choice:has(> input:disabled) {
+    opacity: 0.55;
+  }
+  .choice:has(> input:disabled) > input {
+    cursor: not-allowed;
+  }
+  .voice {
+    @apply min-h-[72px] flex-col justify-center gap-1 px-1 text-[13px] font-semibold;
+  }
+  .voice:has(> input:checked) {
+    color: var(--dub-ink);
+  }
+
+  /* an on/off setting: a real checkbox, drawn as a switch on the right */
+  .switch {
+    @apply flex min-h-11 cursor-pointer items-center gap-3 py-1 font-medium;
+  }
+  .switch:has(input:disabled) {
+    @apply cursor-not-allowed text-muted;
+  }
+  input.sw {
+    @apply relative h-6 w-10 flex-none cursor-pointer appearance-none rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    background: var(--line-strong);
+  }
+  input.sw::after {
+    content: "";
+    @apply absolute top-[3px] left-[3px] size-[18px] rounded-full bg-white transition-transform;
+  }
+  input.sw:checked {
+    background: var(--action);
+  }
+  input.sw:checked::after {
+    transform: translateX(16px);
+  }
+  input.box {
+    @apply size-[18px] flex-none cursor-pointer appearance-none rounded-[5px] border border-line-strong bg-bg;
+  }
+  input.box:checked {
+    @apply border-action bg-action;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+  }
+  input.box:disabled {
+    @apply cursor-default opacity-50;
   }
 
   .alert {
-    @apply rounded-[10px] border border-line-strong p-3 text-sm;
-  }
-  .alert-info {
-    @apply border-info/25 bg-info-soft text-ink;
+    @apply rounded-xl border border-line-strong p-3.5 text-sm;
   }
   .alert-bad {
     @apply border-bad/30 bg-bad-soft text-bad;
   }
   .alert-warn {
-    @apply border-warn/40 bg-warn-soft text-warn;
-  }
-  .alert-ok {
-    @apply border-ok/30 bg-ok-soft text-ok;
+    @apply border-warn/35 bg-warn-soft text-warn;
   }
 
   .seg {
-    @apply inline-flex rounded-[11px] border border-line-strong bg-inset p-0.5 text-sm;
+    @apply inline-flex gap-[3px] rounded-[13px] bg-raise p-1;
   }
   .seg > button {
-    @apply rounded-[9px] px-3.5 py-1.5 font-medium text-muted transition-colors hover:text-ink disabled:opacity-50;
+    @apply inline-flex min-h-9 items-center gap-2 rounded-[10px] px-3.5 font-medium whitespace-nowrap text-muted transition-colors hover:text-ink;
   }
-  .seg > button[aria-selected="true"],
   .seg > button[aria-pressed="true"] {
-    @apply bg-surface text-ink;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.14), 0 0 0 1px var(--line);
+    @apply bg-panel text-ink;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
   }
 
+  .pill {
+    @apply inline-flex h-[30px] items-center gap-1.5 rounded-full px-[11px] text-[13px] font-medium whitespace-nowrap;
+  }
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full border border-line bg-inset px-2 py-0.5 text-xs text-muted;
+    @apply inline-flex items-center rounded-md bg-raise px-2 py-0.5 text-xs font-medium text-muted;
   }
   .chip-ok {
-    @apply border-transparent bg-ok-soft text-ok;
+    @apply bg-ok-soft text-ok;
   }
   .chip-warn {
-    @apply border-transparent bg-warn-soft text-warn;
-  }
-  .chip-bad {
-    @apply border-transparent bg-bad-soft text-bad;
+    @apply bg-warn-soft text-warn;
   }
   .chip-dub {
-    @apply border-transparent bg-dub-soft text-dub;
-  }
-  .chip-accent {
-    @apply border-transparent bg-accent-soft text-accent;
+    @apply bg-dub-soft text-dub-ink;
   }
 
-  /* progress as a level meter: a track with tick marks and a glowing signal */
-  .meter {
-    @apply relative h-2.5 overflow-hidden rounded-full bg-inset;
-    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.12);
+  .pop {
+    @apply absolute z-40 max-w-[calc(100vw-24px)] rounded-2xl border border-line-strong bg-panel p-2;
+    box-shadow: var(--pop);
   }
-  .meter::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(90deg, transparent 0 9px, color-mix(in srgb, var(--paper) 70%, transparent) 9px 10px);
-    pointer-events: none;
+
+  /* bars of a waveform; the colour comes from the place where it stands */
+  .wave {
+    @apply flex items-center gap-[3px];
+  }
+  .wave > i {
+    flex: 1 1 0;
+    min-height: 3px;
+    border-radius: 3px;
+  }
+
+  .line {
+    @apply flex w-full gap-3 rounded-xl px-3.5 py-[11px] text-left transition-colors;
+  }
+  .line:hover {
+    background: color-mix(in srgb, var(--raise) 60%, transparent);
+  }
+  .line[data-playing="true"] {
+    background: var(--dub-soft);
+  }
+  .line-open {
+    @apply flex flex-col gap-2.5 rounded-[14px] bg-raise px-3.5 pt-3 pb-3.5;
+  }
+  .line-open :is(.field, .mini) {
+    background-color: var(--panel);
+  }
+
+  /* slim seek bar under the video */
+  .seek {
+    @apply block h-5 w-full cursor-pointer appearance-none bg-transparent;
+  }
+  .seek::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, var(--seek-color, var(--dub)) var(--seek, 0%), var(--line-strong) var(--seek, 0%));
+  }
+  .seek::-webkit-slider-thumb {
+    appearance: none;
+    margin-top: -5px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  /* downloads, where a number of bytes is counted */
+  .meter {
+    @apply h-1.5 overflow-hidden rounded-full bg-raise;
   }
   .meter > span {
-    @apply block h-full rounded-full transition-[width] duration-500 ease-out;
-    background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--accent-mix)));
-  }
-  .meter > span[data-state="done"] {
-    background: linear-gradient(90deg, var(--ok), color-mix(in srgb, var(--ok) 70%, #9bd8b0));
+    @apply block h-full rounded-full bg-action transition-[width] duration-500 ease-out;
   }
   .meter > span[data-state="failed"] {
     background: var(--bad);
   }
-  .meter > span[data-live="true"] {
-    background-size: 200% 100%;
-    animation: meter-glow 1.6s linear infinite;
-    background-image: linear-gradient(90deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 55%, var(--accent-mix)) 45%, var(--accent) 90%);
+
+  /* a list of things in a panel: a heading, then rows divided by hairlines */
+  .group-head {
+    @apply space-y-1 px-3.5 pt-3.5 pb-3;
   }
-}
+  .row {
+    @apply flex flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-line px-3.5 py-[13px];
+  }
 
-/* The dark theme changes shapes too, not only colours. In the same layer, so utilities still win. */
-@layer components {
-  [data-theme="dark"] {
-    .font-display {
-      letter-spacing: -0.02em;
-    }
-    .eyebrow {
-      @apply font-sans text-[11px] font-semibold tracking-[0.07em];
-    }
-    .version-badge {
-      @apply rounded-md border border-line bg-inset px-1.5 py-px text-[10px] tabular-nums;
-    }
-    .logo {
-      filter: drop-shadow(0 8px 14px rgb(230 70 34 / 0.3));
-    }
-    .card {
-      @apply rounded-[18px];
-      background: color-mix(in srgb, var(--surface) 88%, transparent);
-      backdrop-filter: blur(18px);
-    }
-    .panel {
-      @apply rounded-xl;
-      background: color-mix(in srgb, var(--inset) 45%, transparent);
-    }
-
-    .btn-primary {
-      @apply font-semibold;
-      background: linear-gradient(180deg, #dc4a26, #c03410);
-      box-shadow: 0 1px 0 rgb(255 255 255 / 0.16) inset, 0 8px 20px -4px rgb(214 62 24 / 0.38);
-    }
-    .btn-primary:not(:disabled):hover {
-      filter: brightness(1.07);
-    }
-    .btn-secondary,
-    .tl-btn,
-    .btn-danger {
-      background: color-mix(in srgb, var(--inset) 70%, var(--surface));
-    }
-    .btn-secondary:not(:disabled):hover,
-    .tl-btn:not(:disabled):hover {
-      background: #243140;
-    }
-    :is(a, button).underline {
-      color: var(--info);
-      text-decoration-color: color-mix(in srgb, var(--info) 45%, transparent);
-    }
-    [role="status"] :is(a, button).underline {
-      color: inherit;
-    }
-
-    .field {
-      background-color: color-mix(in srgb, var(--paper) 55%, var(--surface));
-      @apply border-line;
-    }
-    .field:focus {
-      border-color: var(--focus);
-    }
-    /* native boxes are white squares on glass: drawn here instead */
-    input:is([type="checkbox"], [type="radio"]) {
-      appearance: none;
-      flex: none;
-      width: 17px;
-      height: 17px;
-      border: 1px solid rgb(211 226 240 / 0.28);
-      border-radius: 5px;
-      background: color-mix(in srgb, var(--paper) 55%, var(--surface)) center / 12px no-repeat;
-      transition: background-color 150ms, border-color 150ms;
-    }
-    input[type="radio"] {
-      border-radius: 50%;
-    }
-    input:is([type="checkbox"], [type="radio"]):not(:disabled):hover {
-      border-color: var(--focus);
-    }
-    input[type="checkbox"]:checked {
-      border-color: transparent;
-      background-color: #dd4a24;
-      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 6.3 5 8.7l4.6-5.2'/></svg>");
-    }
-    input[type="radio"]:checked {
-      border: 5px solid #dd4a24;
-      background-color: white;
-    }
-    input:is([type="checkbox"], [type="radio"]):disabled {
-      opacity: 0.5;
-    }
-
-    .seg {
-      @apply border-transparent p-1;
-    }
-    .seg > button[aria-selected="true"],
-    .seg > button[aria-pressed="true"] {
-      background: #2b3949;
-      box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
-    }
-    /* "required" and "edited" are facts, not alarms */
-    .chip-accent {
-      @apply bg-info-soft text-info;
-    }
-    .meter {
-      @apply h-1.5;
-      box-shadow: none;
-    }
-    .meter::after {
-      content: none;
+  /* two panels side by side as long as the page is wide enough for both */
+  .duo {
+    @apply grid gap-4;
+  }
+  .duo-edit {
+    @apply grid gap-4;
+  }
+  @container page (min-width: 700px) {
+    .duo {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     }
   }
-}
+  @container page (min-width: 860px) {
+    .duo-edit {
+      grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+    }
+    .duo-edit {
+      min-height: calc(100dvh - 250px);
+    }
+    /* the list of lines is as tall as the video with the timeline, and scrolls inside */
+    .duo-edit > .lines {
+      position: relative;
+      min-height: 540px;
+    }
+    .duo-edit > .lines > div {
+      position: absolute;
+      inset: 0;
+    }
+  }
+  .chain {
+    @apply grid grid-cols-2 gap-3;
+  }
 
-@keyframes meter-glow {
-  to {
-    background-position: -200% 0;
+  /* what starts the dub stays at the lower edge of the window */
+  .foot {
+    @apply sticky bottom-0 z-10 -mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line bg-bg py-4;
+  }
+  @container page (min-width: 760px) {
+    .chain {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
   }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(6px);
   }
 }
-
 .rise {
-  animation: rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: rise 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes working {
+  50% {
+    opacity: 0.45;
+  }
+}
+/* the bar of the waveform that is being made right now */
+.working {
+  animation: working 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .rise,
-  .meter > span[data-live="true"] {
+  .working {
     animation: none;
   }
   * {

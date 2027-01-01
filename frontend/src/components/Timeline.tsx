@@ -1,10 +1,10 @@
+import { Magnet, Maximize2, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SegmentRow } from "../api";
 import { useT } from "../i18n";
 import {
   boundsFor,
   clampZoom,
-  decodePeaks,
   fitZoom,
   formatSpan,
   formatTick,
@@ -15,13 +15,15 @@ import {
   snapTime,
   tickStep,
 } from "../lib/timeline";
+import { useWaveform } from "../lib/useWaveform";
 
-const GUTTER = 92; // px for the lane labels
 const H_RULER = 24;
-const H_WAVE = 76;
-const H_EN = 44;
-const H_SK = 36;
-const HANDLE = 7;
+const H_WAVE = 52;
+const GAP = 6;
+const H_DUB = 38;
+const H_ALL = H_RULER + H_WAVE + GAP + H_DUB;
+const BAR = 4; // px from one bar of the waveform to the next
+const HANDLE = 8;
 const SNAP_PX = 8;
 
 interface Props {
@@ -50,13 +52,6 @@ interface Drag {
   moved: boolean;
 }
 
-const STATUS_BORDER: Record<string, string> = {
-  ok: "border-ok/70",
-  stretched: "border-dub/70",
-  shifted: "border-warn/80",
-  overflow: "border-bad/80",
-};
-
 export function Timeline({
   projectId,
   segments,
@@ -77,8 +72,7 @@ export function Timeline({
   const [scrollLeft, setScrollLeft] = useState(0);
   const [pps, setPps] = useState(0); // 0 = not decided yet: fit once the width is known
   const [snap, setSnap] = useState(true);
-  const [peaks, setPeaks] = useState<{ data: Uint8Array; bps: number } | null>(null);
-  const [waveState, setWaveState] = useState<"loading" | "ready" | "missing">("loading");
+  const { peaks, state: waveState } = useWaveform(projectId, renderVersion);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,29 +94,6 @@ export function Timeline({
   }, []);
 
   // ---- waveform ----------------------------------------------------------------------------
-  useEffect(() => {
-    let cancelled = false;
-    setWaveState("loading");
-    fetch(`/api/projects/${projectId}/waveform?kind=original&v=${renderVersion}`)
-      .then((r) => r.json() as Promise<{ available: boolean; peaks?: string; bins_per_second?: number }>)
-      .then((w) => {
-        if (cancelled) return;
-        if (w.available && w.peaks && w.bins_per_second) {
-          setPeaks({ data: decodePeaks(w.peaks), bps: w.bins_per_second });
-          setWaveState("ready");
-        } else {
-          setPeaks(null);
-          setWaveState("missing");
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setWaveState("missing");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, renderVersion]);
-
   const drawWave = useCallback(() => {
     const c = canvas.current;
     if (!c) return;
@@ -140,17 +111,28 @@ export function Timeline({
       ctx.fillRect(0, mid - 0.5, viewWidth, 1);
       return;
     }
-    for (let x = 0; x < viewWidth; x++) {
-      const t0 = (scrollLeft + x) / zoom;
-      const p = peakAt(peaks.data, peaks.bps, t0, t0 + 1 / zoom) / 255;
-      const h = Math.max(1, p * (H_WAVE - 6));
-      ctx.fillRect(x, mid - h / 2, 1, h);
+    // the bars stand on fixed places of the recording, so they travel with it instead of flickering
+    for (let i = Math.floor(scrollLeft / BAR); i * BAR < scrollLeft + viewWidth; i++) {
+      const p = peakAt(peaks.data, peaks.bps, (i * BAR) / zoom, ((i + 1) * BAR) / zoom) / 255;
+      const h = Math.max(2, p * (H_WAVE - 8));
+      ctx.beginPath();
+      ctx.roundRect(i * BAR - scrollLeft + 0.75, mid - h / 2, BAR - 1.5, h, 1.25);
+      ctx.fill();
     }
   }, [peaks, scrollLeft, viewWidth, zoom]);
 
   useEffect(() => {
-    const id = requestAnimationFrame(drawWave);
-    return () => cancelAnimationFrame(id);
+    let id = requestAnimationFrame(drawWave);
+    // a canvas does not follow the theme by itself
+    const theme = new MutationObserver(() => {
+      cancelAnimationFrame(id);
+      id = requestAnimationFrame(drawWave);
+    });
+    theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    return () => {
+      theme.disconnect();
+      cancelAnimationFrame(id);
+    };
   }, [drawWave]);
 
   // ---- keep the playhead and the selection visible ----------------------------------------
@@ -307,25 +289,26 @@ export function Timeline({
   const active = (s: SegmentRow) => (drag && drag.id === s.id ? { ...s, start: drag.start, end: drag.end } : s);
   const dragging = drag?.moved ? segments.find((s) => s.id === drag.id) : undefined;
 
+  const help = editable ? t("Drag a block to move it, drag its edges to resize. Ctrl + wheel zooms.") : t("Editing unlocks when no job is running.");
+  const tools = [
+    { label: t("Snap to neighbours and playhead"), icon: Magnet, pressed: snap, run: () => setSnap((v) => !v) },
+    { label: t("Show the whole video"), icon: Maximize2, run: () => zoomTo(fitZoom(duration, viewWidth)) },
+    { label: t("Zoom out"), icon: Minus, run: () => zoomTo(zoom / 1.5) },
+    { label: t("Zoom in"), icon: Plus, run: () => zoomTo(zoom * 1.5) },
+  ];
+
   return (
     <div className="space-y-2" data-testid="timeline">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <button type="button" aria-label={t("Zoom out")} onClick={() => zoomTo(zoom / 1.5)} className="tl-btn">
-          −
-        </button>
-        <button type="button" aria-label={t("Zoom in")} onClick={() => zoomTo(zoom * 1.5)} className="tl-btn">
-          +
-        </button>
-        <button type="button" onClick={() => zoomTo(fitZoom(duration, viewWidth))} className="tl-btn">
-          {t("Fit")}
-        </button>
-        <label className="ml-2 flex items-center gap-1.5">
-          <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
-          {t("Snap to neighbours and playhead")}
-        </label>
-        <span className="ml-auto text-xs text-muted">
-          {editable ? t("Drag a block to move it, drag its edges to resize. Ctrl + wheel zooms.") : t("Editing unlocks when no job is running.")}
-        </span>
+      <div className="flex items-center gap-1">
+        <h2 className="head mr-3">{t("Timeline")}</h2>
+        <p className="hint min-w-0 flex-1 truncate" title={help}>
+          {help}
+        </p>
+        {tools.map((b) => (
+          <button key={b.label} type="button" className="tool" aria-label={b.label} title={b.label} aria-pressed={b.pressed} onClick={b.run}>
+            <b.icon className="size-[17px]" strokeWidth={1.75} aria-hidden />
+          </button>
+        ))}
       </div>
 
       {error && (
@@ -334,18 +317,14 @@ export function Timeline({
         </p>
       )}
 
-      <div className="flex overflow-hidden rounded-xl border border-line bg-inset/60">
-        <div className="shrink-0 border-r border-line text-xs text-muted dark:text-muted/70" style={{ width: GUTTER }}>
-          <div style={{ height: H_RULER }} />
-          <div className="flex items-center px-2" style={{ height: H_WAVE }}>
-            {t("Original audio")}
-          </div>
-          <div className="flex items-center px-2" style={{ height: H_EN }}>
-            {t("English lines")}
-          </div>
-          <div className="flex items-center px-2" style={{ height: H_SK }}>
-            {t("Slovak dub")}
-          </div>
+      <div className="flex gap-3">
+        <div className="flex-none text-[13px] font-medium" style={{ paddingTop: H_RULER }} aria-hidden="true">
+          <p className="text-orig-ink" style={{ lineHeight: `${H_WAVE}px` }}>
+            {t("Original")}
+          </p>
+          <p className="text-dub-ink" style={{ lineHeight: `${H_DUB}px`, marginTop: GAP }}>
+            {t("Dub")}
+          </p>
         </div>
 
         <div
@@ -353,15 +332,15 @@ export function Timeline({
           tabIndex={0}
           role="region"
           aria-label={t("Timeline: scroll with the arrow keys, Tab moves between lines")}
-          className="relative min-w-0 flex-1 overflow-x-auto"
+          className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-1"
           onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
           onWheel={onWheel}
         >
-          <div className="relative" style={{ width, height: H_RULER + H_WAVE + H_EN + H_SK }}>
+          <div className="relative" style={{ width, height: H_ALL }}>
             {/* ruler */}
-            <div className="absolute inset-x-0 top-0 cursor-pointer border-b border-line" style={{ height: H_RULER }} onClick={seekFromClick}>
+            <div className="absolute inset-x-0 top-0 cursor-pointer" style={{ height: H_RULER }} onClick={seekFromClick}>
               {ticks.map((t) => (
-                <div key={t} className="absolute top-0 h-full border-l border-line-strong pl-1 text-[10px] leading-6 text-muted dark:text-muted/70" style={{ left: t * zoom }}>
+                <div key={t} className="absolute top-0 font-mono text-xs leading-5 text-muted tabular-nums" style={{ left: t * zoom }}>
                   {formatTick(t, step)}
                 </div>
               ))}
@@ -372,16 +351,16 @@ export function Timeline({
               <canvas
                 ref={canvas}
                 aria-label={t("Waveform of the original audio")}
-                className="sticky left-0 text-ink/60"
+                className="sticky left-0 text-orig"
                 style={{ width: viewWidth, height: H_WAVE }}
               />
               {waveState === "missing" && (
-                <span className="pointer-events-none absolute left-2 top-1 text-[11px] text-muted/70">{t("The waveform appears once the audio was extracted.")}</span>
+                <span className="hint pointer-events-none absolute top-0 left-0">{t("The waveform appears once the audio was extracted.")}</span>
               )}
             </div>
 
-            {/* English lines: the editable windows */}
-            <div className="absolute inset-x-0" style={{ top: H_RULER + H_WAVE, height: H_EN }}>
+            {/* the time of every line, over its sound: moved and resized here */}
+            <div className="absolute inset-x-0" style={{ top: H_RULER, height: 0 }}>
               {segments.map((raw) => {
                 const s = active(raw);
                 const selected = s.id === selectedId;
@@ -399,41 +378,41 @@ export function Timeline({
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
                     onPointerCancel={() => setDrag(null)}
-                    className={`absolute top-1 flex select-none items-center overflow-hidden rounded-md border bg-surface/90 px-2 text-xs shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-                      STATUS_BORDER[raw.fit_status ?? ""] ?? "border-line-strong"
-                    } ${selected ? "ring-2 ring-focus" : ""} ${raw.edited ? "bg-accent-soft/70" : ""} ${editable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
-                    style={{ left, width: w, height: H_EN - 8, touchAction: "none" }}
+                    title={`${s.source_text}\n${formatSpan(s.start, s.end)}`}
+                    className={`absolute top-0 rounded-lg border select-none ${
+                      selected ? "z-[1] border-ink bg-orig/25" : "border-orig/30 bg-orig/10 hover:border-orig"
+                    } ${editable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
+                    style={{ left, width: w, height: H_WAVE, touchAction: "none" }}
                   >
                     {editable && (
                       <>
                         <span
                           data-handle="start"
-                          className="absolute inset-y-0 left-0 cursor-col-resize bg-accent/0 hover:bg-accent/30"
+                          className="absolute inset-y-0 left-0 cursor-col-resize rounded-l-lg hover:bg-orig/45"
                           style={{ width: HANDLE }}
                           onPointerDown={(e) => onPointerDown(e, raw, "start")}
                           onPointerMove={onPointerMove}
                           onPointerUp={onPointerUp}
-                    onPointerCancel={() => setDrag(null)}
+                          onPointerCancel={() => setDrag(null)}
                         />
                         <span
                           data-handle="end"
-                          className="absolute inset-y-0 right-0 cursor-col-resize bg-accent/0 hover:bg-accent/30"
+                          className="absolute inset-y-0 right-0 cursor-col-resize rounded-r-lg hover:bg-orig/45"
                           style={{ width: HANDLE }}
                           onPointerDown={(e) => onPointerDown(e, raw, "end")}
                           onPointerMove={onPointerMove}
                           onPointerUp={onPointerUp}
-                    onPointerCancel={() => setDrag(null)}
+                          onPointerCancel={() => setDrag(null)}
                         />
                       </>
                     )}
-                    <span className="truncate">{raw.source_text}</span>
                   </div>
                 );
               })}
             </div>
 
             {/* Slovak dub: where the generated speech really sits */}
-            <div className="absolute inset-x-0" style={{ top: H_RULER + H_WAVE + H_EN, height: H_SK }}>
+            <div className="absolute inset-x-0" style={{ top: H_RULER + H_WAVE + GAP, height: H_DUB }}>
               {segments.map((s) => {
                 if (s.audio_duration == null) return null;
                 const start = s.placed_start ?? s.start;
@@ -448,10 +427,10 @@ export function Timeline({
                     }}
                     title={`${s.translated_text}\n${formatSpan(start, start + s.audio_duration)}${late ? `\n${t("Runs past its window")}` : ""}`}
                     data-late={late}
-                    className={`absolute top-1 overflow-hidden truncate rounded-md border px-2 text-left text-xs ${
-                      late ? "border-bad/70 bg-bad-soft text-bad" : "border-dub/50 bg-dub-soft text-dub"
-                    } ${s.id === selectedId ? "ring-2 ring-focus" : ""}`}
-                    style={{ left: start * zoom, width: Math.max(s.audio_duration * zoom, 6), height: H_SK - 8 }}
+                    className={`absolute inset-y-0 truncate rounded-lg px-2 text-left text-[13px] ${
+                      late ? "bg-bad-soft text-bad" : "bg-dub-soft text-dub-ink"
+                    } ${s.id === selectedId ? "outline-2 -outline-offset-2 outline-ink" : ""}`}
+                    style={{ left: start * zoom, width: Math.max(s.audio_duration * zoom, 6) }}
                   >
                     {s.translated_text}
                   </button>
@@ -462,8 +441,8 @@ export function Timeline({
             {/* time label while dragging */}
             {dragging && drag && (
               <div
-                className="pointer-events-none absolute z-20 -translate-y-full rounded-md bg-ink px-2 py-0.5 font-mono text-[11px] text-paper shadow-lg"
-                style={{ left: Math.max(drag.start * zoom, 0), top: H_RULER + H_WAVE + 2 }}
+                className="pointer-events-none absolute top-0 z-20 rounded-md bg-ink px-2 py-0.5 font-mono text-[11px] whitespace-nowrap text-bg"
+                style={{ left: Math.max(drag.start * zoom, 0) }}
               >
                 {formatSpan(drag.start, drag.end)}
               </div>
@@ -471,12 +450,10 @@ export function Timeline({
 
             {/* playhead */}
             <div
-              className="pointer-events-none absolute top-0 z-10 w-[2px] bg-accent shadow-[0_0_8px_var(--accent)]"
+              className="pointer-events-none absolute z-10 w-0.5 rounded-full bg-ink"
               data-testid="playhead"
-              style={{ left: currentTime * zoom, height: H_RULER + H_WAVE + H_EN + H_SK }}
-            >
-              <span className="absolute -left-[5px] top-0 size-[11px] rotate-45 rounded-[2px] bg-accent" />
-            </div>
+              style={{ left: currentTime * zoom, top: H_RULER - 3, height: H_ALL - H_RULER + 3 }}
+            />
           </div>
         </div>
       </div>

@@ -1,7 +1,7 @@
-import { Clapperboard, Link2 } from "lucide-react";
 import type { Project } from "../api";
-import { useT } from "../i18n";
-import { formatTime, statusLabel } from "../lib/format";
+import { useI18n } from "../i18n";
+import { formatPercent, formatTime, statusLabel } from "../lib/format";
+import { shape } from "../lib/wave";
 
 interface Props {
   projects: Project[];
@@ -9,60 +9,57 @@ interface Props {
   onSelect: (id: number) => void;
 }
 
-const DOT: Record<string, string> = {
-  done: "bg-ok",
-  running: "bg-accent animate-pulse",
-  queued: "bg-warn",
-  failed: "bg-bad",
-  cancelled: "bg-line-strong",
-};
+const BARS = 7;
+
+/** A small waveform of every dub: coral when it is dubbed, blue where the original still waits. */
+function Thumb({ project }: { project: Project }) {
+  const job = project.latest_job;
+  const done = job?.status === "done" ? BARS : job?.status === "running" ? job.progress * BARS : 0;
+  const color = (i: number) => {
+    if (job?.status === "failed") return "var(--bad)";
+    if (i < done) return "var(--dub)";
+    return job?.status === "running" ? "var(--orig)" : "var(--muted)";
+  };
+  return (
+    <span className="thumb" aria-hidden="true">
+      {shape(BARS * 3, project.id + 3)
+        .filter((_, i) => i % 3 === 0)
+        .map((h, i) => (
+          <i key={i} className="w-[3px] rounded-[2px]" style={{ height: Math.round(7 + h * 16), background: color(i) }} />
+        ))}
+    </span>
+  );
+}
 
 export function ProjectList({ projects, selected, onSelect }: Props) {
-  const t = useT();
+  const { t, lang } = useI18n();
   // The queue is first come, first served: waiting jobs are numbered by their job id.
   const waiting = projects
     .filter((p) => p.latest_job?.status === "queued")
     .sort((a, b) => (a.latest_job?.id ?? 0) - (b.latest_job?.id ?? 0))
     .map((p) => p.id);
+  const state = (p: Project) => {
+    const job = p.latest_job;
+    if (job?.status === "queued") return t("Waiting in queue (#{n})", { n: waiting.indexOf(p.id) + 1 });
+    const text = t(statusLabel(job));
+    return job?.status === "running" ? `${formatPercent(job.progress, lang)} · ${text}` : p.duration > 0 ? `${text} · ${formatTime(p.duration)}` : text;
+  };
   return (
-    <nav aria-label={t("Projects")} className="min-h-0">
-      <p className="eyebrow mb-2 px-3">
+    <nav aria-label={t("Projects")} className="flex flex-col gap-1">
+      <p className="px-3 pt-4 pb-1 text-[13px] font-medium text-muted">
         {t("Projects")}
-        {waiting.length > 0 && <span className="ml-2 normal-case tracking-normal">· {t("{n} waiting in the queue", { n: waiting.length })}</span>}
+        {waiting.length > 0 && <span className="font-normal"> · {t("{n} waiting in the queue", { n: waiting.length })}</span>}
       </p>
-      <ul className="space-y-0.5">
-        {projects.map((p) => {
-          const active = selected === p.id;
-          return (
-            <li key={p.id}>
-              <button
-                onClick={() => onSelect(p.id)}
-                aria-current={active}
-                className={`group relative w-full rounded-[10px] px-3 py-2 text-left transition-colors ${
-                  active ? "bg-selected" : "hover:bg-inset"
-                }`}
-              >
-                {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent" />}
-                <span className="block truncate text-sm font-medium">{p.name}</span>
-                <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-muted">
-                  <span className={`inline-block size-1.5 shrink-0 rounded-full ${DOT[p.latest_job?.status ?? ""] ?? "bg-line-strong"}`} />
-                  {p.source_url && <Link2 className="size-3 shrink-0" aria-label={t("from YouTube")} />}
-                  <span className="truncate">
-                    {p.latest_job?.status === "queued" ? t("Waiting in queue (#{n})", { n: waiting.indexOf(p.id) + 1 }) : t(statusLabel(p.latest_job))}
-                    {p.duration > 0 ? ` · ${formatTime(p.duration)}` : ""}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {projects.length === 0 && (
-        <div className="mx-1 mt-1 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-xs text-muted">
-          <Clapperboard className="mx-auto mb-2 size-5 opacity-60" />
-          {t("No dubs yet. Start one with the button above.")}
-        </div>
-      )}
+      {projects.map((p) => (
+        <button key={p.id} type="button" className="nav" onClick={() => onSelect(p.id)} aria-current={selected === p.id} title={p.name}>
+          <Thumb project={p} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{p.name}</span>
+            <span className="hint block truncate font-normal">{state(p)}</span>
+          </span>
+        </button>
+      ))}
+      {projects.length === 0 && <p className="hint px-3">{t("No dubs yet. Start one with the button above.")}</p>}
     </nav>
   );
 }

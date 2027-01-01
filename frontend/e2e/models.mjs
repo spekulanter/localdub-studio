@@ -7,12 +7,14 @@ const out = process.argv[2] ?? "../work/shots";
 mkdirSync(out, { recursive: true });
 const { browser, page } = await launch({ width: 1360, height: 900 });
 page.setDefaultTimeout(20000);
+await page.addInitScript(() => localStorage.setItem("localdub.lang", "en"));
 for (const scheme of ["light", "dark"]) {
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto(`${BASE}/#/models`);
   await page.waitForSelector("text=Parakeet");
   if (scheme === "light") {
-    await page.locator('[data-testid="model-translategemma-12b"] summary').click();
+    await page.getByRole("group", { name: "Steps" }).getByRole("button", { name: /Translates/ }).click();
+    await page.getByRole("button", { name: "Details of TranslateGemma 12B" }).click();
     await page.getByRole("button", { name: "Check for updates" }).click();
     const note = page.getByText(/installed models? checked/);
     await note.waitFor({ timeout: 60000 });
@@ -22,7 +24,7 @@ for (const scheme of ["light", "dark"]) {
   await page.screenshot({ path: `${out}/ui_${scheme}_models_library.png`, fullPage: true });
 }
 await page.goto(`${BASE}/`);
-await page.waitForSelector("text=Speech recognition");
-console.log("asr options:", await page.locator("select").filter({ hasText: "Whisper" }).first().innerText());
+await page.getByText("More options").click();
+console.log("asr options:", await page.getByLabel("Speech recognised by").innerText());
 await closeBrowser(browser);
 process.exit(0);

@@ -11,7 +11,7 @@ page.setDefaultTimeout(20000);
 for (const scheme of ["light", "dark"]) {
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto(`${BASE}/`);
-  await page.waitForSelector("text=Dub a video into Slovak");
+  await page.waitForSelector(".page h1");
   await page.waitForTimeout(700);
   await page.screenshot({ path: `${out}/ui_${scheme}_new.png` });
   await page.goto(`${BASE}/#/project/${pid}`);
@@ -19,7 +19,7 @@ for (const scheme of ["light", "dark"]) {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/ui_${scheme}_project.png`, fullPage: true });
   await page.goto(`${BASE}/#/models`);
-  await page.waitForSelector("text=AI models");
+  await page.waitForSelector(".chain");
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${out}/ui_${scheme}_models.png`, fullPage: true });
 }

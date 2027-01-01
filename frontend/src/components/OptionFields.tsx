@@ -1,15 +1,17 @@
-import type { Health, Options, OriginalAudio } from "../api";
-import { ORIGINAL_AUDIO_LABELS } from "../lib/format";
+import { ArrowRight, Play, Square } from "lucide-react";
 import { useRef, useState } from "react";
+import type { Health, Options, OriginalAudio } from "../api";
 import { api } from "../api";
 import { useT } from "../i18n";
 import { isCloud, useAccounts, usedBefore } from "../lib/accounts";
-import { CloudModelOptions, CloudNote } from "./CloudModels";
+import { ORIGINAL_AUDIO_LABELS } from "../lib/format";
+import { shape } from "../lib/wave";
+import { CloudModelOptions } from "./CloudModels";
 import { InstallNotice } from "./InstallNotice";
+import { Dot } from "./Wave";
 
 /** Plays a short Slovak sample of the chosen voice, so the voice can be picked by ear. */
-function VoiceSample({ voice }: { voice: string }) {
-  const t = useT();
+function useVoiceSample(voice: string) {
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const [error, setError] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -42,19 +44,7 @@ function VoiceSample({ voice }: { voice: string }) {
       setState("idle");
     }
   }
-
-  return (
-    <>
-      <button type="button" onClick={() => void play()} disabled={state === "loading"} className="btn-secondary btn-sm shrink-0">
-        {state === "loading" ? t("Preparing…") : state === "playing" ? t("Stop") : t("▶ Listen")}
-      </button>
-      {error && (
-        <p className="basis-full text-xs text-bad" role="alert">
-          {error}
-        </p>
-      )}
-    </>
-  );
+  return { state, error, play };
 }
 
 export interface Settings {
@@ -70,45 +60,72 @@ export interface Settings {
   num_speakers: number | null;
 }
 
+const knows = (c: { source_langs: string[] | null }, lang: string) =>
+  c.source_langs === null || (lang !== "auto" && c.source_langs.includes(lang));
+
+/** From which language into Slovak. Only for a new dub: the language of an existing one is fixed. */
+export function LanguagePair({ options, value, onChange, disabled }: { options: Options; value: Settings; onChange: (next: Settings) => void; disabled?: boolean }) {
+  const t = useT();
+  const choose = (lang: string) => {
+    const current = (options.asr_choices ?? []).find((c) => c.id === value.asr_id);
+    // a recognition model that does not know the new language is swapped for the default one
+    const asr = current && !knows(current, lang) ? options.default_asr : value.asr_id;
+    onChange({ ...value, source_lang: lang, asr_id: asr });
+  };
+  return (
+    <div className="flex items-center gap-2.5">
+      <label className="pill h-9 bg-orig-soft font-semibold text-orig-ink">
+        <Dot color="var(--orig)" />
+        <select
+          aria-label={t("Spoken language in the video")}
+          className="cursor-pointer bg-transparent outline-offset-6"
+          value={value.source_lang}
+          disabled={disabled}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {Object.entries(options.source_languages).map(([code, name]) => (
+            <option key={code} value={code}>
+              {t(name)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <ArrowRight className="size-[18px] text-muted" strokeWidth={1.75} aria-hidden />
+      <span className="pill h-9 bg-dub-soft font-semibold text-dub-ink">
+        <Dot color="var(--dub)" />
+        {t("Slovak")}
+      </span>
+    </div>
+  );
+}
+
 interface Props {
   options: Options;
   health: Health | null;
   value: Settings;
   onChange: (next: Settings) => void;
-  /** The source language is fixed once a project exists. */
-  lockSource?: boolean;
   disabled?: boolean;
   /** Called after the optional packages were installed from inside the app. */
   onPackagesInstalled?: () => void;
 }
 
-const field = "field";
+/** What is heard: the original speech, the music, the dub (heights in px). */
+const LEVELS: Record<OriginalAudio, [number, number, number]> = { background: [3, 22, 28], duck: [10, 10, 28], mute: [3, 3, 28] };
 
-export function OptionFields({ options, health, value, onChange, lockSource, disabled, onPackagesInstalled }: Props) {
+export function OptionFields({ options, health, value, onChange, disabled, onPackagesInstalled }: Props) {
   const t = useT();
-  // open from the start when something in there needs attention (a choice that is not the default, or the voice-cloning permission)
-  const [advancedOpen, setAdvancedOpen] = useState(
-    () =>
-      (value.clone_voice && !value.clone_consent) || // the permission has to be given in there
-      value.asr_id !== options.default_asr ||
-      value.llm_model !== options.default_llm,
-  );
-  // asked only when it matters: such a model is chosen, or the list is open and the accounts are in use
+  const sample = useVoiceSample(value.voice);
   const cloud = isCloud(value.llm_model);
-  const accounts = useAccounts(options.cloud_accounts === true && (cloud || (advancedOpen && usedBefore())));
+  // asked only when somebody has already wanted them: asking starts the two programs
+  const accounts = useAccounts(options.cloud_accounts === true && (cloud || usedBefore()));
   const signedIn = accounts?.accounts.some((a) => a.signed_in) ?? false;
   const packagesInstalled = onPackagesInstalled ?? (() => undefined);
   const pytorchIntro = (size: string) => t("This needs an extra download of about {size} (PyTorch).", { size });
   const set = <K extends keyof Settings>(key: K, v: Settings[K]) => onChange({ ...value, [key]: v });
   const asrChoices = options.asr_choices ?? [];
-  const knows = (c: { source_langs: string[] | null }, lang: string) =>
-    c.source_langs === null || (lang !== "auto" && c.source_langs.includes(lang));
-  const chooseLanguage = (lang: string) => {
-    const current = asrChoices.find((c) => c.id === value.asr_id);
-    // a recognition model that does not know the new language is swapped for the default one
-    const asr = current && !knows(current, lang) ? options.default_asr : value.asr_id;
-    onChange({ ...value, source_lang: lang, asr_id: asr });
-  };
+  const asrShown = asrChoices.some((c) => c.id === value.asr_id)
+    ? asrChoices
+    : [...asrChoices, { id: value.asr_id, title: value.asr_id, status: "available" as const, summary: "", tag: null, source_langs: null, installed: false }];
   const known = new Map((options.translation_choices ?? []).map((c) => [c.tag ?? c.id, c]));
   const installedInOllama = new Set(health?.ollama.models ?? []);
   const llmChoices = Array.from(new Set([...(cloud ? [] : [value.llm_model]), ...known.keys(), ...installedInOllama]));
@@ -120,165 +137,168 @@ export function OptionFields({ options, health, value, onChange, lockSource, dis
     return `${c ? c.title : m}${status}${health && !ready ? ` (${t("not downloaded")})` : ""}`;
   };
   return (
-    <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
-      <label className="text-sm">
-        <span className="mb-1 block font-medium">{t("Spoken language in the video")}</span>
-        <select className={field} value={value.source_lang} disabled={lockSource} onChange={(e) => chooseLanguage(e.target.value)}>
-          {Object.entries(options.source_languages).map(([code, name]) => (
-            <option key={code} value={code}>
-              {t(name)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="text-sm">
-        <label htmlFor="slovak-voice" className="mb-1 block font-medium">
-          {t("Slovak voice")}
-        </label>
-        <div className="flex flex-wrap items-center gap-2">
-          <select id="slovak-voice" className={`${field} min-w-0 flex-1`} value={value.voice} onChange={(e) => set("voice", e.target.value)}>
-            {options.voices.map((v) => (
-              <option key={v} value={v}>
-                {v} ({v.startsWith("F") ? t("female") : t("male")})
-              </option>
-            ))}
-          </select>
-          <VoiceSample voice={value.voice} />
+    <fieldset disabled={disabled} className="duo min-w-0">
+      <section className="panel flex flex-col gap-3.5">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-2.5">
+          <h2 className="head">{t("Slovak voice")}</h2>
+          <button type="button" onClick={() => void sample.play()} disabled={sample.state === "loading"} className="mini">
+            {sample.state === "playing" ? <Square className="size-3 fill-dub text-dub" aria-hidden /> : <Play className="size-3 fill-dub text-dub" aria-hidden />}
+            {sample.state === "loading" ? t("Preparing…") : sample.state === "playing" ? t("Stop") : t("Listen to {voice}", { voice: value.voice })}
+          </button>
         </div>
-        <span className="mt-1 block text-xs text-muted">{t("Press Listen to hear the selected voice.")}</span>
-      </div>
-      <div className="text-sm">
-        <span className="mb-1 block font-medium">{t("Original voice")}</span>
-        {(Object.keys(ORIGINAL_AUDIO_LABELS) as OriginalAudio[]).map((k) => (
-          <label key={k} className="flex items-center gap-2 py-0.5">
+        {sample.error && (
+          <p className="hint !text-bad" role="alert">
+            {sample.error}
+          </p>
+        )}
+        <div role="radiogroup" aria-label={t("Slovak voice")} className="grid grid-cols-5 gap-2">
+          {options.voices.map((v, i) => (
+            <label key={v} className="choice voice">
+              <input type="radio" name="voice" value={v} className="peer" checked={value.voice === v} onChange={() => set("voice", v)} />
+              <span className="flex h-[22px] items-center gap-0.5" aria-hidden="true">
+                {shape(21, i * 7 + 5)
+                  .filter((_, k) => k % 3 === 0)
+                  .map((h, k) => (
+                    <i key={k} className="w-[3px] rounded-[2px] bg-current opacity-85" style={{ height: Math.round(5 + h * 17) }} />
+                  ))}
+              </span>
+              <span className="text-center leading-tight">
+                {v}
+                <span className="block text-[11px] font-normal text-muted">{v.startsWith("F") ? t("female") : t("male")}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+
+        <div>
+          <label className="switch">
+            <span className="flex-1">
+              {t("Sound like the original speaker")}
+              <span className="hint block font-normal">{t("Only if you may imitate that voice")}</span>
+            </span>
             <input
-              type="radio"
-              name="original_audio"
-              checked={value.original_audio === k}
-              disabled={k === "background" && !options.separation_available && value.original_audio !== k}
-              onChange={() => set("original_audio", k)}
+              type="checkbox"
+              role="switch"
+              className="sw"
+              checked={value.clone_voice}
+              disabled={!options.separation_available && !value.clone_voice}
+              onChange={(e) => onChange({ ...value, clone_voice: e.target.checked, clone_consent: e.target.checked })}
             />
-            {t(ORIGINAL_AUDIO_LABELS[k])}
           </label>
-        ))}
+          {value.clone_voice && (
+            <div className="space-y-1.5 pb-1">
+              <label className="flex items-start gap-2.5 text-[13px] leading-[1.45]">
+                <input type="checkbox" className="box" checked={value.clone_consent} onChange={(e) => set("clone_consent", e.target.checked)} />
+                <span>{t("I have the right to imitate the voices in this video (they are my own, or I have the speakers' permission).")}</span>
+              </label>
+              <p className="hint">
+                {t("Runs locally on your GPU. It shifts the timbre of the generated voice towards the speaker; it is not a perfect copy. The finished file is marked as AI-generated.")}
+              </p>
+            </div>
+          )}
+          {!options.separation_available && <InstallNotice ids={["packages", "cloning"]} intro={pytorchIntro} onInstalled={packagesInstalled} />}
+        </div>
+
+        <div>
+          <label className="switch">
+            <span className="flex-1">
+              {t("Tell the speakers apart")}
+              <span className="hint block font-normal">{t("Everyone gets a voice of their own")}</span>
+            </span>
+            <input type="checkbox" role="switch" className="sw" checked={value.diarize} onChange={(e) => set("diarize", e.target.checked)} />
+          </label>
+          {value.diarize && (
+            <div className="space-y-1.5">
+              <label className="flex items-center justify-between gap-3 text-[13px]">
+                {t("Number of speakers (leave empty to detect)")}
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  className="field field-sm !w-20"
+                  value={value.num_speakers ?? ""}
+                  onChange={(e) => set("num_speakers", e.target.value === "" ? null : Number(e.target.value))}
+                />
+              </label>
+              <p className="hint">{t("The exact number works much better than a guess. The first use downloads about 46 MB.")}</p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="panel flex flex-col gap-2.5">
+        <h2 className="head flex min-h-9 items-center">{t("Original sound")}</h2>
+        <div role="radiogroup" aria-label={t("Original sound")} className="flex flex-col gap-2.5">
+          {(Object.keys(ORIGINAL_AUDIO_LABELS) as OriginalAudio[]).map((k) => (
+            <label key={k} className="choice">
+              <input
+                type="radio"
+                name="original_audio"
+                checked={value.original_audio === k}
+                disabled={k === "background" && !options.separation_available && value.original_audio !== k}
+                onChange={() => set("original_audio", k)}
+              />
+              <span className="flex h-7 flex-none items-end gap-1" aria-hidden="true">
+                {["var(--orig)", "var(--muted)", "var(--dub)"].map((c, i) => (
+                  <i key={c} className="w-1.5 rounded-[3px]" style={{ height: LEVELS[k][i], background: c }} />
+                ))}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-medium">{t(ORIGINAL_AUDIO_LABELS[k].name)}</span>
+                <span className="hint block">{t(ORIGINAL_AUDIO_LABELS[k].hint)}</span>
+              </span>
+            </label>
+          ))}
+        </div>
         {!options.separation_available && <InstallNotice ids={["packages", "separation"]} intro={pytorchIntro} onInstalled={packagesInstalled} />}
         {value.original_audio === "background" && options.separation_available && (
-          <p className="text-xs text-muted">
+          <p className="hint">
             {t("Uses the GPU for about half the video length and downloads an 80 MB model on first use. Singing and speech mixed into music may not separate cleanly.")}
           </p>
         )}
-        <label className="mt-1 flex items-center gap-2 py-0.5">
-          <input type="checkbox" checked={value.keep_original_track} onChange={(e) => set("keep_original_track", e.target.checked)} />
-          {t("Also keep the untouched original as a 2nd audio track")}
-        </label>
-        {value.original_audio === "mute" && (
-          <p className="mt-1 text-xs text-muted">
-            {t("Muting also removes music and sound effects from the dubbed track.")}
-          </p>
-        )}
-      </div>
-      {cloud && (
-        <div className="sm:col-span-2">
-          <CloudNote model={value.llm_model} accounts={accounts} />
-        </div>
-      )}
-      <details
-        className="sm:col-span-2 panel"
-        open={advancedOpen}
-        onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}
-      >
-        <summary className="cursor-pointer text-sm font-medium">
-          {t("Advanced options")}
-          <span className="ml-2 font-normal text-muted">
-            {t("models, speakers, voice cloning. The defaults are fine for most videos.")}
-          </span>
-        </summary>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm">
-            <span className="mb-1 block font-medium">{t("Speech recognition")}</span>
-            <select className={field} value={value.asr_id} onChange={(e) => set("asr_id", e.target.value)}>
-              {(asrChoices.some((c) => c.id === value.asr_id) ? asrChoices : [...asrChoices, { id: value.asr_id, title: value.asr_id, status: "available" as const, summary: "", tag: null, source_langs: null, installed: false }]).map((c) => (
-                <option key={c.id} value={c.id} disabled={!knows(c, value.source_lang)}>
-                  {c.title}
-                  {c.status === "experimental" ? ` [${t("advanced")}]` : ""}
-                  {knows(c, value.source_lang) ? (c.installed ? "" : ` (${t("not downloaded")})`) : ` (${t("does not know this language")})`}
+
+        <label className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 font-medium">
+          {t("Translated by")}
+          <select className="field !w-auto min-w-0 flex-[0_1_290px] font-normal" value={value.llm_model} onChange={(e) => set("llm_model", e.target.value)}>
+            <optgroup label={t("On this computer (Ollama)")}>
+              {llmChoices.map((m) => (
+                <option key={m} value={m}>
+                  {llmLabel(m)}
                 </option>
               ))}
-            </select>
-            <span className="mt-1 block text-xs text-muted">{t("Choose and download models on the AI models page.")}</span>
-          </label>
-          <label className="text-sm">
-            <span className="mb-1 block font-medium">{t("Translation model")}</span>
-            <select className={field} value={value.llm_model} onChange={(e) => set("llm_model", e.target.value)}>
-              <optgroup label={t("On this computer (Ollama)")}>
-                {llmChoices.map((m) => (
-                  <option key={m} value={m}>
-                    {llmLabel(m)}
+            </optgroup>
+            <CloudModelOptions accounts={accounts} value={value.llm_model} />
+          </select>
+        </label>
+        {options.cloud_accounts && !cloud && !signedIn && (accounts !== null || !usedBefore()) && (
+          <p className="hint">{t("Your Claude or ChatGPT subscription can translate too: sign in on the AI models page.")}</p>
+        )}
+
+        <details className="mt-1" open={value.asr_id !== options.default_asr || undefined}>
+          <summary className="cursor-pointer text-[13px] font-medium text-muted hover:text-ink">{t("More options")}</summary>
+          <div className="mt-3 space-y-3">
+            <label className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 font-medium">
+              {t("Speech recognised by")}
+              <select className="field !w-auto min-w-0 flex-[0_1_290px] font-normal" value={value.asr_id} onChange={(e) => set("asr_id", e.target.value)}>
+                {asrShown.map((c) => (
+                  <option key={c.id} value={c.id} disabled={!knows(c, value.source_lang)}>
+                    {c.title}
+                    {c.status === "experimental" ? ` [${t("advanced")}]` : ""}
+                    {knows(c, value.source_lang) ? (c.installed ? "" : ` (${t("not downloaded")})`) : ` (${t("does not know this language")})`}
                   </option>
                 ))}
-              </optgroup>
-              <CloudModelOptions accounts={accounts} value={value.llm_model} />
-            </select>
-            {options.cloud_accounts && !cloud && !signedIn && (accounts !== null || !usedBefore()) && (
-              <span className="mt-1 block text-xs text-muted">{t("Your Claude or ChatGPT subscription can translate too: sign in on the AI models page.")}</span>
-            )}
-          </label>
-          <div className="sm:col-span-2 space-y-3">
-            <div className="text-sm">
-              <label className="flex items-center gap-2 py-0.5">
-                <input type="checkbox" checked={value.diarize} onChange={(e) => set("diarize", e.target.checked)} />
-                {t("Detect different speakers and give each its own voice")}
-              </label>
-              {value.diarize && (
-                <div className="ml-6 mt-1 space-y-1">
-                  <label className="flex items-center gap-2">
-                    {t("Number of speakers (leave empty to detect)")}
-                    <input
-                      type="number"
-                      min={1}
-                      max={10}
-                      className="btn-secondary btn-sm w-20"
-                      value={value.num_speakers ?? ""}
-                      onChange={(e) => set("num_speakers", e.target.value === "" ? null : Number(e.target.value))}
-                    />
-                  </label>
-                  <p className="text-xs text-muted">
-                    {t("Runs on the CPU. The first use downloads two small model files (about 46 MB) from Hugging Face. Giving the exact speaker count is much more reliable than automatic detection.")}
-                  </p>
-                </div>
-              )}
-            </div>
-            <div className="text-sm sm:col-span-2">
-              <label className="flex items-center gap-2 py-0.5">
-                <input
-                  type="checkbox"
-                  checked={value.clone_voice}
-                  disabled={!options.separation_available && !value.clone_voice}
-                  onChange={(e) => onChange({ ...value, clone_voice: e.target.checked, clone_consent: e.target.checked })}
-                />
-                {t("Make the Slovak voice sound like the original speaker")}{" "}
-               
-              </label>
-              {value.clone_voice && (
-                <div className="ml-6 mt-1 space-y-1">
-                  <label className="flex items-start gap-2">
-                    <input type="checkbox" className="mt-1" checked={value.clone_consent} onChange={(e) => set("clone_consent", e.target.checked)} />
-                    <span>{t("I have the right to imitate the voices in this video (they are my own, or I have the speakers' permission).")}</span>
-                  </label>
-                  <p className="text-xs text-muted">
-                    {t("Runs locally on your GPU. It shifts the timbre of the generated voice towards the speaker; it is not a perfect copy. The finished file is marked as AI-generated.")}
-                  </p>
-                </div>
-              )}
-              {!options.separation_available && (
-                <div className="ml-6">
-                  <InstallNotice ids={["packages", "cloning"]} intro={pytorchIntro} onInstalled={packagesInstalled} />
-                </div>
-              )}
-            </div>
+              </select>
+            </label>
+            <label className="switch">
+              <span className="flex-1">
+                {t("Keep the original as a second track")}
+                <span className="hint block font-normal">{t("Can be switched on in a player such as VLC")}</span>
+              </span>
+              <input type="checkbox" role="switch" className="sw" checked={value.keep_original_track} onChange={(e) => set("keep_original_track", e.target.checked)} />
+            </label>
           </div>
-        </div>
-      </details>
+        </details>
+      </section>
     </fieldset>
   );
 }

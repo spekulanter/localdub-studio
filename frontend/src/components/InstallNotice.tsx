@@ -54,10 +54,10 @@ export function InstallNotice({ ids, onInstalled, intro }: Props) {
       });
   };
 
-  if (!data) return <p className="text-xs text-muted">{t("Checking…")}</p>;
+  if (!data) return <p className="hint">{t("Checking…")}</p>;
   if (allInstalled) {
     return (
-      <p className="text-xs text-ok" role="status">
+      <p className="hint !text-ok" role="status">
         {t("✓ Installed. This option is ready to use.")}
       </p>
     );
@@ -71,7 +71,7 @@ export function InstallNotice({ ids, onInstalled, intro }: Props) {
   const problem = error ?? failed?.download?.error ?? null;
 
   return (
-    <div className="mt-1 space-y-1 text-xs text-muted">
+    <div className="hint space-y-2">
       {!running && (
         <p>
           {intro(formatBytes(total))}{" "}

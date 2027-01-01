@@ -35,6 +35,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The button once the tools have answered. */
+async function checkButton(name = "Check link") {
+  const button = (await screen.findByRole("button", { name })) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  return button;
+}
+
 describe("YoutubeSource", () => {
   it("asks for a one-time setup instead of a link while the tools are missing", async () => {
     const models: ModelsResponse = {
@@ -46,10 +53,33 @@ describe("YoutubeSource", () => {
       "/api/models": () => json(models),
     });
     render(<YoutubeSource onChoice={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
     expect(await screen.findByText(/One-time setup for YouTube links/)).toBeTruthy();
     expect(await screen.findByText(/yt-dlp and Deno \(about 70 MB\)/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Install now/ })).toBeTruthy();
-    expect(screen.queryByLabelText("YouTube links (one per line)")).toBeNull();
+    expect((screen.getByRole("button", { name: "Check link" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("starts nothing before the field is used, and shows the other way to choose a video only while it is empty", async () => {
+    const calls = route({ "/api/youtube/status": () => json(STATUS) });
+    render(<YoutubeSource onChoice={vi.fn()}><button type="button">other way</button></YoutubeSource>);
+    expect(screen.getByText("other way")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check link" })).toBeNull();
+    expect(calls).toHaveLength(0);
+    fireEvent.focus(screen.getByLabelText("YouTube links (one per line)"));
+    await waitFor(() => expect(calls.map((c) => c.url.split("?")[0])).toEqual(["/api/youtube/status"]));
+    fireEvent.change(screen.getByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
+    expect(screen.queryByText("other way")).toBeNull();
+  });
+
+  it("checks a pasted link by itself", async () => {
+    route({ "/api/youtube/status": () => json(STATUS), "/api/youtube/info": () => json(INFO) });
+    const onChoice = vi.fn();
+    render(<YoutubeSource onChoice={onChoice} />);
+    const field = screen.getByLabelText("YouTube links (one per line)") as HTMLTextAreaElement;
+    fireEvent.input(field, { target: { value: "https://youtu.be/abc" }, inputType: "insertFromPaste" });
+    expect((await screen.findByTestId("youtube-card")).textContent).toContain("A talk about dubbing");
+    expect(onChoice).toHaveBeenLastCalledWith([expect.objectContaining({ url: "https://youtu.be/abc" })]);
   });
 
   it("checks a link, shows the video card and reports the choice", async () => {
@@ -57,10 +87,8 @@ describe("YoutubeSource", () => {
     const onChoice = vi.fn();
     render(<YoutubeSource onChoice={onChoice} />);
     const input = await screen.findByLabelText("YouTube links (one per line)");
-    const check = screen.getByRole("button", { name: "Check link" }) as HTMLButtonElement;
-    expect(check.disabled).toBe(true);
     fireEvent.change(input, { target: { value: " https://youtu.be/abc " } });
-    fireEvent.click(check);
+    fireEvent.click(await checkButton());
     const card = await screen.findByTestId("youtube-card");
     expect(card.textContent).toContain("A talk about dubbing");
     expect(card.textContent).toContain("2:05");
@@ -78,6 +106,7 @@ describe("YoutubeSource", () => {
     render(<YoutubeSource onChoice={onChoice} />);
     const input = await screen.findByLabelText("YouTube links (one per line)");
     fireEvent.change(input, { target: { value: "https://youtu.be/abc" } });
+    await checkButton();
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     expect((await screen.findByRole("alert")).textContent).toContain("age-restricted");
     expect(onChoice).toHaveBeenLastCalledWith([]);
@@ -89,7 +118,7 @@ describe("YoutubeSource", () => {
     const onChoice = vi.fn();
     render(<YoutubeSource onChoice={onChoice} />);
     fireEvent.change(await screen.findByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Check link" }));
+    fireEvent.click(await checkButton());
     expect((await screen.findByRole("alert")).textContent).toContain("Live streams");
     expect(onChoice).toHaveBeenLastCalledWith([]);
   });
@@ -100,7 +129,7 @@ describe("YoutubeSource", () => {
     render(<YoutubeSource onChoice={onChoice} />);
     const input = await screen.findByLabelText("YouTube links (one per line)");
     fireEvent.change(input, { target: { value: "https://youtu.be/abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Check link" }));
+    fireEvent.click(await checkButton());
     await screen.findByTestId("youtube-card");
     fireEvent.change(screen.getByLabelText(/Video quality/), { target: { value: "720" } });
     expect(onChoice).toHaveBeenLastCalledWith([expect.objectContaining({ quality: "720", url: "https://youtu.be/abc" })]);
@@ -115,6 +144,7 @@ describe("YoutubeSource", () => {
       "/api/youtube/update": () => json({ message: "Updated yt-dlp to 2026.11.02" }),
     });
     render(<YoutubeSource onChoice={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
     expect(await screen.findByText(/yt-dlp 2026\.10\.26/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Update yt-dlp" }));
     expect(await screen.findByText("Updated yt-dlp to 2026.11.02")).toBeTruthy();
@@ -132,7 +162,7 @@ describe("YoutubeSource", () => {
     fireEvent.change(await screen.findByLabelText("YouTube links (one per line)"), {
       target: { value: "https://youtu.be/a\nhttps://youtu.be/bad\n  https://youtu.be/c  \nhttps://youtu.be/a" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Check links" }));
+    fireEvent.click(await checkButton("Check links"));
     await waitFor(() => expect(onChoice).toHaveBeenLastCalledWith(expect.arrayContaining([expect.anything()])));
     expect(calls.filter((c) => c.url === "/api/youtube/info").map((c) => (c.body as { url: string }).url)).toEqual([
       "https://youtu.be/a", "https://youtu.be/bad", "https://youtu.be/c",
@@ -145,6 +175,7 @@ describe("YoutubeSource", () => {
   it("warns about rights and terms of service", async () => {
     route({ "/api/youtube/status": () => json(STATUS) });
     render(<YoutubeSource onChoice={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
     expect(await screen.findByText(/right to download and dub/)).toBeTruthy();
   });
 });
@@ -157,24 +188,23 @@ describe("NewProject with a YouTube link", () => {
   };
   const health: Health = { ok: true, ollama: { reachable: true, error: null, models: ["translategemma:4b"] } };
 
-  async function openLinkTab(handlers: Record<string, Handler> = {}) {
+  async function openForm(handlers: Record<string, Handler> = {}) {
     const calls = route({ "/api/youtube/status": () => json(STATUS), "/api/youtube/info": () => json(INFO), ...handlers });
     const onCreated = vi.fn();
     render(<NewProject options={options} health={health} onCreated={onCreated} />);
-    fireEvent.click(screen.getByRole("tab", { name: "YouTube link" }));
     return { calls, onCreated };
   }
 
   it("cannot start before a link was checked, then creates the project from the link", async () => {
     const project = { id: 5, name: "A talk about dubbing" } as Project;
-    const { calls, onCreated } = await openLinkTab({ "/api/projects/from-youtube": () => json(project, 201) });
-    const start = screen.getByRole("button", { name: /Download and start dubbing/ }) as HTMLButtonElement;
+    const { calls, onCreated } = await openForm({ "/api/projects/from-youtube": () => json(project, 201) });
+    const start = screen.getByRole("button", { name: "Start dubbing" }) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
     fireEvent.change(await screen.findByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Check link" }));
+    fireEvent.click(await checkButton());
     await screen.findByTestId("youtube-card");
     expect(start.disabled).toBe(false);
-    fireEvent.click(screen.getByLabelText(/Mute completely/));
+    fireEvent.click(screen.getByLabelText(/Dub only/));
     fireEvent.click(start);
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(project));
     const body = calls.find((c) => c.url === "/api/projects/from-youtube")?.body as Record<string, unknown>;
@@ -186,22 +216,24 @@ describe("NewProject with a YouTube link", () => {
   });
 
   it("shows the server's refusal and stays on the page", async () => {
-    const { onCreated } = await openLinkTab({
+    const { onCreated } = await openForm({
       "/api/projects/from-youtube": () => json({ detail: "Required models are missing: Speech recognition" }, 409),
     });
     fireEvent.change(await screen.findByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Check link" }));
+    fireEvent.click(await checkButton());
     await screen.findByTestId("youtube-card");
-    fireEvent.click(screen.getByRole("button", { name: /Download and start dubbing/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Start dubbing" }));
     expect((await screen.findAllByRole("alert")).map((a) => a.textContent).join()).toContain("Required models are missing");
     expect(onCreated).not.toHaveBeenCalled();
   });
 
-  it("goes back to uploading a file with the other tab", async () => {
-    await openLinkTab();
-    fireEvent.click(screen.getByRole("tab", { name: "Video file" }));
-    expect(screen.getByRole("button", { name: /Upload and start dubbing/ })).toBeTruthy();
-    expect(screen.queryByLabelText("YouTube links (one per line)")).toBeNull();
+  it("prefers a chosen file, and comes back to the link when the file is taken away", async () => {
+    await openForm();
+    fireEvent.change(await screen.findByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
+    fireEvent.change(screen.getByLabelText("Video file"), { target: { files: [new File([new Uint8Array(5)], "a.mp4")] } });
+    expect(screen.queryByRole("textbox", { name: "YouTube links (one per line)" })).toBeNull(); // hidden, not forgotten
+    fireEvent.click(screen.getByRole("button", { name: "Take the files away" }));
+    expect((screen.getByRole("textbox", { name: "YouTube links (one per line)" }) as HTMLTextAreaElement).value).toBe("https://youtu.be/abc");
   });
 });
 
@@ -234,6 +266,7 @@ describe("YoutubeSource: a slow answer for an old link", () => {
     render(<YoutubeSource onChoice={onChoice} />);
     const input = await screen.findByLabelText("YouTube links (one per line)");
     fireEvent.change(input, { target: { value: "https://youtu.be/AAA" } });
+    await checkButton();
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(calls.some((c) => c.url === "/api/youtube/info")).toBe(true));
     fireEvent.change(input, { target: { value: "https://youtu.be/BBB" } }); // the user pastes another link

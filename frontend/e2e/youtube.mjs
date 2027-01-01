@@ -1,4 +1,4 @@
-// Real-browser click-through of the YouTube import: tab -> link -> check -> start -> progress -> done.
+// Real-browser click-through of the YouTube import: link -> check -> start -> progress -> done.
 // Needs a running server (BASE_URL) with the YouTube tools installed, models present, and internet.
 // Usage: node e2e/youtube.mjs [url] [screenshot dir]
 import { mkdirSync } from "node:fs";
@@ -14,6 +14,7 @@ const shots = process.argv[3] ?? "../work/shots";
 mkdirSync(shots, { recursive: true });
 const { browser, page } = await launch({ width: 1280, height: 1100 });
 page.setDefaultTimeout(60000);
+await page.addInitScript(() => localStorage.setItem("localdub.lang", "en"));
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${what}`);
@@ -22,9 +23,8 @@ const check = (ok, what) => {
 
 try {
   await page.goto(`${BASE}/`);
-  await page.getByRole("tab", { name: "YouTube link" }).click();
-  await page.getByLabel("YouTube link").fill(url);
-  const start = page.getByRole("button", { name: /Download and start dubbing/ });
+  await page.getByLabel("YouTube links (one per line)").fill(url);
+  const start = page.getByRole("button", { name: "Start dubbing" });
   check(await start.isDisabled(), "start is disabled until the link was checked");
   await page.getByRole("button", { name: "Check link" }).click();
   await page.getByTestId("youtube-card").waitFor();
@@ -55,7 +55,7 @@ try {
   await page.getByRole("progressbar").first().waitFor();
   let sawDownload = false;
   for (let i = 0; i < 120; i++) {
-    const label = await page.getByLabel("Job progress").locator("h3").first().innerText().catch(() => "");
+    const label = await page.getByLabel("Job progress").locator("h2").first().innerText().catch(() => "");
     if (/Downloading from YouTube/.test(label)) sawDownload = true;
     if (sawDownload && i === 0) await page.screenshot({ path: `${shots}/youtube_progress.png` });
     const p = await api(`/api/projects/${pid}`);
