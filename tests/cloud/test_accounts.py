@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from localdub.api.app import create_app
 from localdub.config import Settings
+from localdub.core.timeline.models import DialogueSegment
 from localdub.core.translation import ollama_setup
 from localdub.core.translation.cli import accounts as accounts_mod
 from localdub.core.translation.cli.codex import newest, version_of
@@ -166,3 +167,64 @@ def test_of_two_codex_programs_the_newer_is_used(
     monkeypatch.setattr(codex, "_ask_version", versions.__getitem__)
     assert newest([a, b, c]) == b
     assert newest([c]) == c and newest([]) is None
+
+
+@pytest.fixture
+def translated(client: TestClient, settings: Settings) -> int:
+    """A project that Claude has translated, made without any video."""
+    db = client.app.state.db  # type: ignore[attr-defined]
+    pid = int(
+        db.create_project(
+            name="a", original_name="a.mp4", input_rel="input/a.mp4", duration=12.0,
+            source_lang="de", voice="F1", llm_model="@claude/opus", asr_id="whisper-large-v3",
+        )
+    )  # fmt: skip
+    work = settings.data_dir / "projects" / str(pid) / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    segs = [
+        DialogueSegment(id=i, start=i * 3.0, end=i * 3.0 + 2, source_text=f"Line {i}",
+                        translated_text=f"Veta {i}").model_dump(mode="json")
+        for i in (1, 2, 3)
+    ]  # fmt: skip
+    (work / "translation.json").write_text(
+        json.dumps({"segments": segs, "source_lang": "de"}), encoding="utf-8"
+    )
+    return pid
+
+
+def test_a_suggestion_changes_nothing(client: TestClient, stage: Stage, translated: int) -> None:
+    url = f"/api/projects/{translated}/segments"
+    client.patch(f"{url}/1", json={"translated_text": "Upravená veta"})
+    before = client.get(url).json()
+    stage.plan(**SIGNED_IN, steps=[{"options": ["Iná veta.", "Veta."]}])
+    body = {"model": "@claude/opus", "text": "Rozpísaná veta", "kind": "better"}
+    r = client.post(f"{url}/2/suggest", json=body)
+    assert r.status_code == 200 and r.json() == {"options": ["Iná veta.", "Veta."]}
+    assert client.get(url).json() == before
+    sent = stage.requests()[-1]
+    assert sent["body"]["line"]["translation"] == "Rozpísaná veta"
+    assert sent["body"]["context_before"][0]["translation"] == "Upravená veta"
+    assert "from German to Slovak" in sent["args"][sent["args"].index("--system-prompt") + 1]
+
+
+def test_suggestions_that_cannot_be_made(client: TestClient, stage: Stage, translated: int) -> None:
+    url = f"/api/projects/{translated}/segments"
+    body = {"model": "@claude/opus", "text": "x", "kind": "better"}
+    assert client.post(f"{url}/99/suggest", json=body).status_code == 404
+    local = client.post(f"{url}/1/suggest", json=body | {"model": "gemma:4b"})
+    assert local.status_code == 409
+    stage.plan(**SIGNED_IN, steps=["You've hit your session limit"])
+    r = client.post(f"{url}/1/suggest", json=body)
+    assert r.status_code == 502 and "limit of your Claude plan" in r.json()["detail"]
+
+
+def test_rendering_edited_lines_asks_no_account(
+    client: TestClient, stage: Stage, translated: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    accounts = client.app.state.ctx.accounts  # type: ignore[attr-defined]
+    asked: list[str] = []
+    monkeypatch.setattr(accounts, "problem", lambda m: asked.append(m))
+    client.post(f"/api/projects/{translated}/jobs", json={"from_stage": "tts"})
+    assert asked == []
+    client.post(f"/api/projects/{translated}/jobs", json={"from_stage": "translate"})
+    assert asked

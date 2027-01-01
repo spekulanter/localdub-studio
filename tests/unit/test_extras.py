@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
+import threading
 import time
 import tomllib
 from pathlib import Path
@@ -185,6 +187,44 @@ def test_activate_needs_the_complete_marker_and_appends_to_the_end_of_sys_path(
         assert extras.activate() is True and sys.path.count(str(tmp_path / "ex")) == 1
     finally:
         sys.path[:] = saved
+
+
+def test_activate_from_many_requests_at_once(tmp_path, monkeypatch):
+    """importlib.invalidate_caches() raises KeyError when two threads run it together."""
+    folder = tmp_path / "ex"
+    folder.mkdir()
+    (folder / extras.COMPLETE).write_text("{}", encoding="utf-8")
+    monkeypatch.setenv(extras.EXTRAS_ENV, str(folder))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    inside, calls, overlaps = threading.Lock(), [], []
+
+    def invalidate():
+        calls.append(1)
+        if not inside.acquire(blocking=False):
+            overlaps.append(1)
+            return
+        time.sleep(0.02)
+        inside.release()
+
+    monkeypatch.setattr(extras.importlib, "invalidate_caches", invalidate)
+    start = threading.Barrier(8)
+
+    def request():
+        start.wait()
+        extras.activate()
+
+    threads = [threading.Thread(target=request) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not overlaps
+    assert len(calls) == 1  # nothing changed on the disk since the first one
+    assert sys.path.count(str(folder)) == 1
+
+    (folder / extras.COMPLETE).write_text('{"wheels": []}', encoding="utf-8")
+    os.utime(folder / extras.COMPLETE, ns=(1, 1))  # installed again
+    assert extras.activate() is True and len(calls) == 2
 
 
 def test_install_end_to_end_with_a_fake_uv(tmp_path, monkeypatch):

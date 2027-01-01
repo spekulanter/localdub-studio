@@ -136,8 +136,12 @@ class ModelManager:
         return out
 
     # ----- readiness for a dub ---------------------------------------------------------------
-    def missing_for(self, asr_id: str | None, llm_tag: str | None) -> list[str]:
-        """Human-readable list of what a dub with these choices still needs (empty = ready)."""
+    def missing_for(
+        self, asr_id: str | None, llm_tag: str | None, *, translates: bool = True
+    ) -> list[str]:
+        """Human-readable list of what a dub with these choices still needs (empty = ready).
+
+        `translates` False: nothing is translated, so a Claude or ChatGPT account is not asked."""
         ctx = self.ctx()
         out: list[str] = []
         asr = self.get(asr_id) if asr_id else self.default_entry("asr", ctx)
@@ -145,7 +149,7 @@ class ModelManager:
             out.append(f"Speech recognition: {asr.title}")
         tag = llm_tag or self.cloud_choice()
         if tag is not None and is_cloud(tag):  # Ollama is not needed for it
-            problem = self.accounts.problem(tag)
+            problem = self.accounts.problem(tag) if translates else None
             if problem:
                 out.append(problem)
         else:

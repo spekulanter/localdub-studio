@@ -300,18 +300,24 @@ class AppContext:
         default = self.mgr.default_entry("asr")
         return default.id if default else self.settings.asr_id
 
-    def require_models(self, asr_id: str | None = None, llm_model: str | None = None) -> None:
+    def require_models(
+        self,
+        asr_id: str | None = None,
+        llm_model: str | None = None,
+        *,
+        translates: bool = True,
+    ) -> None:
         if self.mgr.installing("packages"):
             raise HTTPException(
                 409, "The optional packages are being installed. Wait until that has finished."
             )
         if not self.settings.require_models_before_jobs:
             return
-        if is_cloud(llm_model):
+        if is_cloud(llm_model) and translates:
             problem = self.accounts.problem(str(llm_model))
             if problem:  # nothing to download: the user has to sign in
                 raise HTTPException(409, problem)
-        missing = self.mgr.missing_for(asr_id, llm_model)
+        missing = self.mgr.missing_for(asr_id, llm_model, translates=translates)
         if missing:
             what = "; ".join(missing)
             raise HTTPException(

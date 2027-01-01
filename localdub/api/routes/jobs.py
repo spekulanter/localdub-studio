@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response, StreamingResponse
 
 from localdub.api.common import AppContext, JobRequest
+from localdub.pipeline import STAGES
 
 
 def build(ctx: AppContext) -> APIRouter:
@@ -26,9 +27,12 @@ def build(ctx: AppContext) -> APIRouter:
         row = ctx.require_project(pid)
         if db.active_job(pid):
             raise HTTPException(409, "A job is already queued or running for this project")
-        ctx.require_models(str(row["asr_id"]), str(row["llm_model"]))
+        # Rendering edited lines again translates nothing: no account has to be asked for it.
+        stage = req.from_stage if req else None
+        translates = stage is None or STAGES.index(stage) <= STAGES.index("translate")
+        ctx.require_models(str(row["asr_id"]), str(row["llm_model"]), translates=translates)
         with ctx.edits_lock(pid):  # an edit is either saved before the job starts or refused
-            job_id = jobs.submit_if_idle(pid, req.from_stage if req else None)
+            job_id = jobs.submit_if_idle(pid, stage)
         if job_id is None:
             raise HTTPException(409, "A job is already queued or running for this project")
         return job_out(db.get_job(job_id)) or {}

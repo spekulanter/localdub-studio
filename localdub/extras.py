@@ -58,15 +58,27 @@ def extras_dir() -> Path:
     return Path(override) if override else user_dir("extras")
 
 
+_activate_lock = threading.Lock()
+_activated: tuple[str, int] | None = None  # folder and time of the installation last made visible
+
+
 def activate() -> bool:
     """Make installed optional packages importable. Cheap, idempotent, safe to call often."""
+    global _activated
     folder = extras_dir()
-    if not (folder / COMPLETE).is_file():
+    try:
+        installed = (folder / COMPLETE).stat().st_mtime_ns
+    except OSError:
         return False
     path = str(folder)
-    if path not in sys.path:
-        site.addsitedir(path)  # appends: never shadows the main environment
-    importlib.invalidate_caches()
+    # Requests call this from several threads, and importlib.invalidate_caches() fails with a
+    # KeyError when two of them run it together: one at a time, and only after a new installation.
+    with _activate_lock:
+        if path not in sys.path:
+            site.addsitedir(path)  # appends: never shadows the main environment
+        if _activated != (path, installed):
+            importlib.invalidate_caches()
+            _activated = (path, installed)
     return True
 
 
