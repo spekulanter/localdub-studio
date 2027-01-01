@@ -15,7 +15,7 @@ for (const scheme of ["light", "dark"]) {
   if (scheme === "light") {
     await page.getByRole("group", { name: "Steps" }).getByRole("button", { name: /Translates/ }).click();
     await page.getByRole("button", { name: "Details of TranslateGemma 12B" }).click();
-    await page.getByRole("button", { name: "Check for updates" }).click();
+    await page.getByRole("button", { name: "Check the models for updates" }).click();
     const note = page.getByText(/installed models? checked/);
     await note.waitFor({ timeout: 60000 });
     console.log("update check:", await note.innerText());

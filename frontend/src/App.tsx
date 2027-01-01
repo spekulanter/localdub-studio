@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Health, type ModelsResponse, type Options, type Project } from "./api";
+import { api, type Health, type ModelsResponse, type Options, type Project, type UpdateInfo } from "./api";
 import { Cpu, Plus } from "lucide-react";
 import { TitleBar } from "./components/TitleBar";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -120,6 +120,7 @@ export default function App() {
       return true;
     }
   });
+  const [foundUpdate, setFoundUpdate] = useState<UpdateInfo | null>(null);
   const ollamaOk = health?.ollama.reachable ?? false;
   const modelsNeeded = (models?.required_missing.length ?? 0) > 0;
   const neededForCloud = (models?.required_missing ?? []).some((id) => {
@@ -175,6 +176,12 @@ export default function App() {
             /* only this session then */
           }
         }}
+        onLookNow={async () => {
+          const r = await api.update(true);
+          setFoundUpdate(r);
+          if (r.available) main.current?.scrollTo?.(0, 0);
+          return r;
+        }}
         accounts={options === null ? undefined : options.cloud_accounts === true}
         onAccounts={(on) => {
           setNotice(null);
@@ -222,7 +229,7 @@ export default function App() {
                 {loadError ?? notice}
               </p>
             )}
-            <UpdateBanner enabled={checkUpdates} />
+            <UpdateBanner enabled={checkUpdates} found={foundUpdate} />
             {modelsNeeded && selected !== "models" && (
               <div className="alert alert-warn flex flex-wrap items-center justify-between gap-3" role="status">
                 <span>

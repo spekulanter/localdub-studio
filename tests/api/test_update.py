@@ -170,5 +170,34 @@ def test_the_api_offers_downloads_and_installs(client: TestClient, fake_github, 
     assert left == [True]
 
 
+def test_github_is_asked_again_soon_after_a_failed_check_and_at_once_by_hand(
+    client: TestClient, monkeypatch
+):
+    from localdub.api.routes import update as route
+
+    asked: list[int] = []
+    now = [1_000_000.0]
+    offline = [True]
+
+    def check():
+        asked.append(1)
+        if offline[0]:
+            raise updates.UpdateError("offline")
+
+    monkeypatch.setattr(route.updates, "check", check)
+    monkeypatch.setattr(route.time, "time", lambda: now[0])
+    assert client.get("/api/update").json()["error"] == "offline"  # started before the network
+    client.get("/api/update")
+    assert len(asked) == 1
+    now[0] += route.RETRY_S + 1
+    offline[0] = False
+    assert client.get("/api/update").json()["error"] is None and len(asked) == 2
+    now[0] += route.RETRY_S + 1
+    client.get("/api/update")
+    assert len(asked) == 2  # a good answer is enough for six hours
+    client.get("/api/update?refresh=true")
+    assert len(asked) == 3
+
+
 def test_nothing_to_download_without_a_newer_release(client: TestClient):
     assert client.post("/api/update/download").status_code == 409

@@ -87,6 +87,31 @@ describe("UpdateBanner", () => {
     expect(again.container.textContent).toBe("");
   });
 
+  it("keeps looking while the window stays open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let state: UpdateInfo = { ...base, available: false, version: null };
+      serve({ "/api/update": () => json(state) });
+      render(<UpdateBanner enabled />);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(screen.queryByTestId("update-banner")).toBeNull();
+      state = base; // published while the window is open
+      await vi.advanceTimersByTimeAsync(61 * 60 * 1000);
+      expect(await screen.findByText(/Version 0.6.0 is available/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows what a check by hand found, also when it was put off or looking by itself is switched off", async () => {
+    localStorage.setItem("localdub.update.dismissed", "0.6.0");
+    serve({});
+    const { rerender } = render(<UpdateBanner enabled={false} found={null} />);
+    expect(screen.queryByTestId("update-banner")).toBeNull();
+    rerender(<UpdateBanner enabled={false} found={base} />);
+    expect(await screen.findByText(/Version 0.6.0 is available/)).toBeTruthy();
+  });
+
   it("shows a failed download with its reason and lets the user try again", async () => {
     serve({ "/api/update": () => json({ ...base, download: { status: "error", done: 0, total: 0, error: "Download failed: offline" } }) });
     render(<UpdateBanner enabled />);

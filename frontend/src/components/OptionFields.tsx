@@ -6,7 +6,7 @@ import { useT } from "../i18n";
 import { isCloud, useAccounts, usedBefore } from "../lib/accounts";
 import { ORIGINAL_AUDIO_LABELS } from "../lib/format";
 import { shape } from "../lib/wave";
-import { CloudModelOptions } from "./CloudModels";
+import { CloudModelOptions, EffortSelect } from "./CloudModels";
 import { InstallNotice } from "./InstallNotice";
 import { Dot } from "./Wave";
 
@@ -118,6 +118,8 @@ export function OptionFields({ options, health, value, onChange, disabled, onPac
   const cloud = isCloud(value.llm_model);
   // asked only when somebody has already wanted them: asking starts the two programs
   const accounts = useAccounts(options.cloud_accounts === true && (cloud || usedBefore()));
+  const translatorAccount = cloud ? accounts?.accounts.find((a) => a.signed_in && value.llm_model.startsWith(`@${a.key}/`)) : undefined;
+  const [effortProblem, setEffortProblem] = useState<string | null>(null);
   const signedIn = accounts?.accounts.some((a) => a.signed_in) ?? false;
   const packagesInstalled = onPackagesInstalled ?? (() => undefined);
   const pytorchIntro = (size: string) => t("This needs an extra download of about {size} (PyTorch).", { size });
@@ -270,6 +272,20 @@ export function OptionFields({ options, health, value, onChange, disabled, onPac
             <CloudModelOptions accounts={accounts} value={value.llm_model} />
           </select>
         </label>
+        {translatorAccount && (
+          <label className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 font-medium">
+            {t("Thinking")}
+            <EffortSelect account={translatorAccount} model={value.llm_model} labelled className="field !w-auto min-w-0 flex-[0_1_290px] font-normal" onProblem={setEffortProblem} />
+            {translatorAccount.effort !== "medium" && translatorAccount.effort !== "low" && (
+              <span className="hint basis-full font-normal">{t("Higher levels take longer and use more of your plan. Medium is enough for most videos.")}</span>
+            )}
+          </label>
+        )}
+        {effortProblem && (
+          <p className="hint !text-bad" role="alert">
+            {effortProblem}
+          </p>
+        )}
         {options.cloud_accounts && !cloud && !signedIn && (accounts !== null || !usedBefore()) && (
           <p className="hint">{t("Your Claude or ChatGPT subscription can translate too: sign in on the AI models page.")}</p>
         )}

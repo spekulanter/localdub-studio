@@ -513,7 +513,7 @@ export function ModelsPanel({ data, onChanged, error, cloudAccounts = false, tra
           )}
           <div className="flex flex-wrap gap-2">
             <button type="button" className="mini" onClick={checkUpdates}>
-              {t("Check for updates")}
+              {t("Check the models for updates")}
             </button>
             <button type="button" className="mini" onClick={() => run(() => api.openModelsFolder())}>
               {t("Open models folder")}
@@ -527,7 +527,7 @@ export function ModelsPanel({ data, onChanged, error, cloudAccounts = false, tra
 
       {data.catalog_version && (
         <p className="hint px-1">
-          {t("Model list version {v}. New models arrive with program updates; nothing is checked online until you press “Check for updates”.", { v: data.catalog_version })}
+          {t("Model list version {v}. New models arrive with program updates; nothing is checked online until you press “Check the models for updates”.", { v: data.catalog_version })}
         </p>
       )}
     </div>

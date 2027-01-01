@@ -13,8 +13,18 @@ function dismissedVersion(): string | null {
   }
 }
 
+/** The window can stay open for days. The server asks GitHub at most every six hours, whoever asks it. */
+const LOOK_AGAIN_MS = 60 * 60 * 1000;
+
+interface Props {
+  /** look by itself, at start and now and then */
+  enabled: boolean;
+  /** what a check by hand found: shown even if it was put off before */
+  found?: UpdateInfo | null;
+}
+
 /** Offers a newer normal release (never a pre-release), downloads it and starts its installer. */
-export function UpdateBanner({ enabled }: { enabled: boolean }) {
+export function UpdateBanner({ enabled, found = null }: Props) {
   const t = useT();
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [hidden, setHidden] = useState<string | null>(dismissedVersion);
@@ -26,11 +36,20 @@ export function UpdateBanner({ enabled }: { enabled: boolean }) {
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    api.update().then((r) => alive && setInfo(r)).catch(() => undefined); // offline is not worth a message
+    const look = () => void api.update().then((r) => alive && setInfo(r)).catch(() => undefined); // offline is not worth a message
+    look();
+    const id = window.setInterval(look, LOOK_AGAIN_MS);
     return () => {
       alive = false;
+      window.clearInterval(id);
     };
   }, [enabled]);
+
+  useEffect(() => {
+    if (found === null) return;
+    setInfo(found);
+    setHidden(null);
+  }, [found]);
 
   useEffect(() => {
     if (status !== "running") return;
@@ -40,7 +59,7 @@ export function UpdateBanner({ enabled }: { enabled: boolean }) {
     return () => window.clearInterval(id);
   }, [status]);
 
-  if (!enabled || info === null || !info.available || info.version === hidden) return null;
+  if ((!enabled && found === null) || info === null || !info.available || info.version === hidden) return null;
 
   const later = () => {
     try {

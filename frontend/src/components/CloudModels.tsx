@@ -1,7 +1,7 @@
 import { CloudUpload } from "lucide-react";
-import type { AccountsResponse } from "../api";
+import type { Account, AccountsResponse, Effort } from "../api";
 import { useT } from "../i18n";
-import { cloudName, cloudOwner, isCloud } from "../lib/accounts";
+import { cloudName, cloudOwner, EFFORTS, isCloud, nearestEffort, saveEffort } from "../lib/accounts";
 
 /** The models of every signed-in account as groups of a <select>, plus `value` when it is not among them. */
 export function CloudModelOptions({ accounts, value }: { accounts: AccountsResponse | null; value: string }) {
@@ -21,6 +21,38 @@ export function CloudModelOptions({ accounts, value }: { accounts: AccountsRespo
         </optgroup>
       ))}
     </>
+  );
+}
+
+/** How much the model of an account thinks: only the levels it has. Kept for the account, not for one dub. */
+export function EffortSelect({ account, model, labelled = false, className, onProblem }: {
+  account: Account;
+  model: string;
+  /** A label stands in front of it, so the choices need not say what they are. */
+  labelled?: boolean;
+  className?: string;
+  onProblem: (message: string | null) => void;
+}) {
+  const t = useT();
+  const offered = account.models.find((m) => m.id === model)?.efforts ?? [];
+  const levels = offered.length > 0 ? EFFORTS.filter((e) => offered.includes(e.id)) : EFFORTS;
+  return (
+    <select
+      className={className}
+      aria-label={t("How much {name} thinks", { name: account.title })}
+      title={t("Higher levels take longer and use more of your plan. Medium is enough for most videos.")}
+      value={nearestEffort(account.effort, levels.map((e) => e.id))}
+      onChange={(e) => {
+        onProblem(null);
+        saveEffort(account.key, e.target.value as Effort).catch((err: unknown) => onProblem(err instanceof Error ? err.message : String(err)));
+      }}
+    >
+      {levels.map((e) => (
+        <option key={e.id} value={e.id}>
+          {labelled ? t(e.name) : t("Thinking: {level}", { level: t(e.name) })}
+        </option>
+      ))}
+    </select>
   );
 }
 

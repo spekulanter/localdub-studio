@@ -17,6 +17,7 @@ from localdub.core import updates
 
 log = logging.getLogger(__name__)
 CHECK_EVERY_S = 6 * 3600
+RETRY_S = 15 * 60  # after a check that did not work, e.g. before the network was up
 
 
 class UpdateService:
@@ -49,7 +50,8 @@ class UpdateService:
     def _due(self, refresh: bool) -> bool:
         with self._lock:
             busy = self._download["status"] in ("running", "ready")
-            return not busy and (refresh or time.time() - self._checked > CHECK_EVERY_S)
+            rest = RETRY_S if self._error else CHECK_EVERY_S
+            return not busy and (refresh or time.time() - self._checked > rest)
 
     def refresh(self, force: bool) -> None:
         """Ask GitHub, at most every 6 hours unless forced. Blocking (network)."""

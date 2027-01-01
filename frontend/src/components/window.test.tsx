@@ -1,7 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import type { ModelsResponse, SegmentRow } from "../api";
+import type { ModelsResponse, SegmentRow, UpdateInfo } from "../api";
 import { I18nProvider } from "../i18n";
 import { captionAt, Player } from "./Player";
 import { TitleBar } from "./TitleBar";
@@ -21,7 +21,7 @@ describe("the bar at the top of the window", () => {
   const open = (over: Partial<Parameters<typeof TitleBar>[0]> = {}) =>
     render(
       <I18nProvider initial="en">
-        <TitleBar version="1.2.3" checkUpdates onCheckUpdates={vi.fn()} onOpenModelsFolder={vi.fn()} {...over} />
+        <TitleBar version="1.2.3" checkUpdates onCheckUpdates={vi.fn()} onLookNow={vi.fn()} onOpenModelsFolder={vi.fn()} {...over} />
       </I18nProvider>,
     );
 
@@ -41,11 +41,31 @@ describe("the bar at the top of the window", () => {
     expect(screen.queryByRole("group", { name: "App settings" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "App settings" }));
     const menu = within(screen.getByRole("group", { name: "App settings" }));
-    fireEvent.click(menu.getByRole("switch", { name: /Look for a new version/ }));
+    fireEvent.click(menu.getByRole("switch", { name: /Look for new versions/ }));
     expect(onCheckUpdates).toHaveBeenCalledWith(false);
     expect((menu.getByRole("switch", { name: /Follow the system theme/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("group", { name: "App settings" })).toBeNull();
+  });
+
+  it("looks for a new version of the program on request and says what came of it", async () => {
+    const answer = (over: Partial<UpdateInfo>): UpdateInfo => ({
+      current: "1.2.3", available: false, version: null, notes: null, page: null, asset: null, size: null, error: null,
+      download: { status: "idle", done: 0, total: 0, error: null }, ...over,
+    });
+    const onLookNow = vi.fn<() => Promise<UpdateInfo>>();
+    open({ onLookNow });
+    fireEvent.click(screen.getByRole("button", { name: "App settings" }));
+    const look = () => fireEvent.click(screen.getByRole("button", { name: /Look for a new version now/ }));
+    onLookNow.mockResolvedValueOnce(answer({}));
+    look();
+    expect(await screen.findByText("You have the newest version (1.2.3).")).toBeTruthy();
+    onLookNow.mockResolvedValueOnce(answer({ error: "Could not ask GitHub: offline" }));
+    look();
+    expect((await screen.findByText("GitHub could not be asked. Are you online?")).title).toContain("offline");
+    onLookNow.mockResolvedValueOnce(answer({ available: true, version: "1.3.0" }));
+    look();
+    await waitFor(() => expect(screen.queryByRole("group", { name: "App settings" })).toBeNull()); // the offer is on the page
   });
 
   it("keeps the accounts behind a switch, and leads to them once it is on", () => {
@@ -127,7 +147,7 @@ describe("taking hold of the window by the bar", () => {
     window.pywebview = { state };
     render(
       <I18nProvider initial="en">
-        <TitleBar version="1.2.3" checkUpdates onCheckUpdates={vi.fn()} onOpenModelsFolder={vi.fn()} />
+        <TitleBar version="1.2.3" checkUpdates onCheckUpdates={vi.fn()} onLookNow={vi.fn()} onOpenModelsFolder={vi.fn()} />
       </I18nProvider>,
     );
     return () => state.window_action?.split(" ")[0];

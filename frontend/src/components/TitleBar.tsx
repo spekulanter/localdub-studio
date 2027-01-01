@@ -1,4 +1,6 @@
 import { Globe, Moon, SlidersHorizontal, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { UpdateInfo } from "../api";
 import { LANGS, useI18n } from "../i18n";
 import { useTheme } from "../i18n/theme";
 import { ownFrame, pressBar, useMaximized, windowAction } from "../lib/appWindow";
@@ -9,6 +11,8 @@ interface Props {
   version?: string;
   checkUpdates: boolean;
   onCheckUpdates: (on: boolean) => void;
+  /** Ask for a newer version of the program now. */
+  onLookNow: () => Promise<UpdateInfo>;
   onOpenModelsFolder: () => void;
   /** Translation with the user's Claude or ChatGPT account; undefined until the server has said. */
   accounts?: boolean;
@@ -37,7 +41,7 @@ function WindowButtons() {
   );
 }
 
-export function TitleBar({ version, checkUpdates, onCheckUpdates, onOpenModelsFolder, accounts, onAccounts, onOpenModels }: Props) {
+export function TitleBar({ version, checkUpdates, onCheckUpdates, onLookNow, onOpenModelsFolder, accounts, onAccounts, onOpenModels }: Props) {
   const { t, lang, setLang } = useI18n();
   const { pref, setPref, dark } = useTheme();
   const menu = usePopover<HTMLDivElement>();
@@ -45,6 +49,23 @@ export function TitleBar({ version, checkUpdates, onCheckUpdates, onOpenModelsFo
   const langText = t("Language: switch to {name}", { name: other.label });
   const themeText = dark ? t("Switch to the light theme") : t("Switch to the dark theme");
   const settingsText = t("App settings");
+  const [looking, setLooking] = useState(false);
+  const [answer, setAnswer] = useState<{ text: string; why?: string } | null>(null);
+  useEffect(() => {
+    if (!menu.open) setAnswer(null); // an old answer may no longer be true
+  }, [menu.open]);
+  const look = () => {
+    setLooking(true);
+    setAnswer(null);
+    onLookNow()
+      .then((r) => {
+        if (r.available) menu.close(); // the offer stands at the top of the page
+        else if (r.error) setAnswer({ text: t("GitHub could not be asked. Are you online?"), why: r.error });
+        else setAnswer({ text: t("You have the newest version ({v}).", { v: r.current }) });
+      })
+      .catch((e: unknown) => setAnswer({ text: t("GitHub could not be asked. Are you online?"), why: e instanceof Error ? e.message : String(e) }))
+      .finally(() => setLooking(false));
+  };
   return (
     <header className="bar" onMouseDown={pressBar}>
       <Logo />
@@ -73,11 +94,21 @@ export function TitleBar({ version, checkUpdates, onCheckUpdates, onOpenModelsFo
             </label>
             <label className="switch nav">
               <span className="flex-1">
-                {t("Look for a new version at start")}
-                <span className="hint block font-normal">{t("Asks GitHub, sends nothing else")}</span>
+                {t("Look for new versions by itself")}
+                <span className="hint block font-normal">{t("At start and every few hours. Asks GitHub, sends nothing else")}</span>
               </span>
               <input type="checkbox" role="switch" className="sw" checked={checkUpdates} onChange={(e) => onCheckUpdates(e.target.checked)} />
             </label>
+            <button type="button" className="nav" disabled={looking} onClick={look}>
+              <span className="min-w-0 flex-1">
+                {looking ? t("Checking…") : t("Look for a new version now")}
+                {answer && (
+                  <span role="status" title={answer.why} className={`block text-[13px] font-normal ${answer.why ? "text-bad" : "text-ok"}`}>
+                    {answer.text}
+                  </span>
+                )}
+              </span>
+            </button>
             {accounts !== undefined && (
               <label className="switch nav">
                 <span className="flex-1">

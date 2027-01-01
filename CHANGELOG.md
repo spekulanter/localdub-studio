@@ -3,6 +3,20 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
+## [Unreleased]
+
+### Added
+- **How much Claude or ChatGPT thinks** can also be set on the new-dub page, right below the translator. It is the same
+  setting as on the AI models page.
+- **"Look for a new version now"** in the app settings (the icon at the top right). It says whether you have the newest version;
+  a newer one is offered at the top of the page, also if you had put it off.
+
+### Changed
+- The program also looks for a new version while its window stays open, every few hours. Before, it looked only when the window
+  opened. After a check that did not work, it tries again sooner.
+- The button on the AI models page is now called "Check the models for updates": it never looked for a new version of the
+  program.
+
 ## [0.7.3] - 2027-01-01
 
 Also brings everything from the pre-release 0.7.2. Your projects, edits, settings and downloaded models stay. The Mac version

@@ -16,11 +16,11 @@ export function cloudName(model: string, known: AccountsResponse | null): string
 
 /** How much a model thinks before it answers, from the quickest. */
 export const EFFORTS: { id: Effort; name: string }[] = [
-  { id: "low", name: "Thinking: low" },
-  { id: "medium", name: "Thinking: medium" },
-  { id: "high", name: "Thinking: high" },
-  { id: "xhigh", name: "Thinking: very high" },
-  { id: "max", name: "Thinking: highest" },
+  { id: "low", name: "low" },
+  { id: "medium", name: "medium" },
+  { id: "high", name: "high" },
+  { id: "xhigh", name: "very high" },
+  { id: "max", name: "highest" },
 ];
 
 /** The level itself or the next lower one the model has, as the server does it. */
@@ -57,6 +57,12 @@ const listeners = new Set<(a: AccountsResponse | null) => void>();
 export function putAccounts(next: AccountsResponse | null): void {
   answer = next;
   listeners.forEach((l) => l(next));
+}
+
+/** Keep the level of thinking of an account; every part of the page shows it at once. */
+export async function saveEffort(key: string, effort: Effort): Promise<void> {
+  const r = await api.setAccountEffort(key, effort);
+  if (answer) putAccounts({ ...answer, accounts: answer.accounts.map((a) => (a.key === key ? { ...a, effort: r.effort } : a)) });
 }
 
 export function loadAccounts(refresh = false): Promise<void> {

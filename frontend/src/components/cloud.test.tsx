@@ -55,6 +55,35 @@ afterEach(() => {
 });
 const asked = (what: string) => calls.filter((c) => c.what === what);
 
+describe("the level of thinking on the new-dub page", () => {
+  it("stands below the translator when an account translates, and is kept for that account", async () => {
+    window.localStorage.setItem("localdub.accounts", "on");
+    window.localStorage.setItem("localdub.newdub", JSON.stringify({ llm_model: "@claude/opus" }));
+    answers["PUT /api/accounts/claude/effort"] = (b) => b;
+    render(<NewProject options={options} health={health} onCreated={vi.fn()} />);
+    const level = (await screen.findByLabelText("How much Claude thinks")) as HTMLSelectElement;
+    expect(Array.from(level.options).map((o) => o.text)).toEqual(["low", "medium", "high", "very high", "highest"]);
+    expect(level.value).toBe("medium");
+    fireEvent.change(level, { target: { value: "high" } });
+    expect(await screen.findByText(/Higher levels take longer/)).toBeTruthy();
+    expect(level.value).toBe("high");
+    expect(asked("PUT /api/accounts/claude/effort")[0]?.body).toEqual({ effort: "high" });
+    fireEvent.change(screen.getByLabelText(/Translated by/), { target: { value: "translategemma:4b" } });
+    expect(screen.queryByLabelText("How much Claude thinks")).toBeNull(); // the local model has no such level
+  });
+
+  it("says so when the level could not be kept", async () => {
+    window.localStorage.setItem("localdub.accounts", "on");
+    window.localStorage.setItem("localdub.newdub", JSON.stringify({ llm_model: "@claude/opus" }));
+    answers["PUT /api/accounts/claude/effort"] = () => new Response(JSON.stringify({ detail: "no room on the disk" }), { status: 500 });
+    render(<NewProject options={options} health={health} onCreated={vi.fn()} />);
+    const level = (await screen.findByLabelText("How much Claude thinks")) as HTMLSelectElement;
+    fireEvent.change(level, { target: { value: "high" } });
+    expect((await screen.findByText("no room on the disk")).getAttribute("role")).toBe("alert");
+    expect(level.value).toBe("medium");
+  });
+});
+
 describe("the accounts on the AI models page", () => {
   const open = (onChanged = vi.fn()) => render(<ModelsPanel data={library} onChanged={onChanged} cloudAccounts />);
 
