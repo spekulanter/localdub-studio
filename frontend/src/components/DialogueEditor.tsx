@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Options, type SegmentRow, type SegmentsResponse } from "../api";
 import { useT } from "../i18n";
+import { isCloud, rememberUse, useAccounts } from "../lib/accounts";
 import { formatTime } from "../lib/format";
+import { CloudModelOptions } from "./CloudModels";
 
 const FIT: Record<string, { label: string; cls: string; hint: string }> = {
   ok: { label: "fits", cls: "bg-ok-soft text-ok", hint: "Fits its time slot." },
@@ -12,10 +14,24 @@ const FIT: Record<string, { label: string; cls: string; hint: string }> = {
 
 const input = "field";
 
+const SUGGEST = "localdub.suggest";
+
+/** Who suggests wording: the model that translated this dub, else the one chosen here before, else nobody. */
+function firstAdviser(llmModel: string): string {
+  if (isCloud(llmModel)) return llmModel;
+  try {
+    return localStorage.getItem(SUGGEST) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 interface Props {
   projectId: number;
   data: SegmentsResponse | null;
   options: Options;
+  /** The model this dub was translated with. */
+  llmModel?: string;
   /** Editing is only possible when no job runs and translation exists. */
   editable: boolean;
   /** The line highlighted in the timeline (and the other way round). */
@@ -47,11 +63,23 @@ function useSinglePlayer() {
   };
 }
 
-export function DialogueEditor({ projectId, data, options, editable, selectedId = null, onSelect, renderVersion, onChange, onRerender, busy }: Props) {
+export function DialogueEditor({ projectId, data, options, llmModel = "", editable, selectedId = null, onSelect, renderVersion, onChange, onRerender, busy }: Props) {
   const t = useT();
   const play = useSinglePlayer();
   const speakers = useMemo(() => Array.from(new Set(data?.segments.map((s) => s.speaker_id) ?? [])), [data]);
   const [error, setError] = useState<string | null>(null);
+  const offered = options.cloud_accounts === true;
+  const [adviser, setAdviserState] = useState(() => (offered ? firstAdviser(llmModel) : ""));
+  const [choosing, setChoosing] = useState(false);
+  const accounts = useAccounts(offered && editable && (adviser !== "" || choosing));
+  const setAdviser = (model: string) => {
+    setAdviserState(model);
+    try {
+      localStorage.setItem(SUGGEST, model);
+    } catch {
+      /* only until this page is closed then */
+    }
+  };
 
   if (!data || data.segments.length === 0) {
     return <p className="text-sm text-muted">{t("Dialogue appears here once speech has been recognised.")}</p>;
@@ -76,10 +104,43 @@ export function DialogueEditor({ projectId, data, options, editable, selectedId 
       {!editable && data.stage !== null && (
         <p className="text-xs text-muted">{t("Editing unlocks when the translation has finished and no job is running.")}</p>
       )}
+      {(data.edits_set_aside?.length ?? 0) > 0 && (
+        <p className="alert alert-warn" role="status">
+          {t("The file with your changes was damaged and could not be read. It was kept as {files} in the folder of this dub, and the changes start again from the translation.", { files: (data.edits_set_aside ?? []).join(", ") })}
+        </p>
+      )}
       {error && (
         <p className="alert alert-bad" role="alert">
           {error}
         </p>
+      )}
+      {offered && editable && (
+        <div className="space-y-1 text-sm">
+          {adviser === "" && !choosing ? (
+            <button type="button" className="text-sm underline" onClick={() => {
+                setChoosing(true);
+                rememberUse();
+              }}
+            >
+              {t("Let Claude or ChatGPT suggest wording…")}
+            </button>
+          ) : (
+            <label className="flex flex-wrap items-center gap-2">
+              {t("Wording suggestions from")}
+              <select className={`${input} w-auto`} value={adviser} onChange={(e) => setAdviser(e.target.value)}>
+                <option value="">{accounts === null ? t("Checking…") : t("nobody")}</option>
+                <CloudModelOptions accounts={accounts} value={adviser} />
+              </select>
+            </label>
+          )}
+          {accounts !== null && (adviser !== "" || choosing) && (
+            <p className="text-xs text-muted">
+              {accounts.accounts.some((a) => a.signed_in)
+                ? t("Each suggestion sends the line and the lines around it to Anthropic or OpenAI. Nothing is changed until you save.")
+                : t("Your Claude or ChatGPT subscription can translate too: sign in on the AI models page.")}
+            </p>
+          )}
+        </div>
       )}
       {speakers.length > 1 && editable && (
         <fieldset className="rounded-md border border-line p-3">
@@ -110,7 +171,7 @@ export function DialogueEditor({ projectId, data, options, editable, selectedId 
       )}
       <ul className="max-h-[40rem] space-y-2 overflow-auto pr-1">
         {data.segments.map((s) => (
-          <Row key={`${s.id}-${s.translated_text}-${s.voice_id}-${s.start}-${s.end}`} seg={s} projectId={projectId} options={options} editable={editable} renderVersion={renderVersion} play={play} onChange={onChange} onError={setError} multiSpeaker={speakers.length > 1} selected={s.id === selectedId} onSelect={onSelect} />
+          <Row key={`${s.id}-${s.translated_text}-${s.voice_id}-${s.start}-${s.end}`} seg={s} projectId={projectId} options={options} adviser={adviser} editable={editable} renderVersion={renderVersion} play={play} onChange={onChange} onError={setError} multiSpeaker={speakers.length > 1} selected={s.id === selectedId} onSelect={onSelect} />
         ))}
       </ul>
     </div>
@@ -121,6 +182,8 @@ interface RowProps {
   seg: SegmentRow;
   projectId: number;
   options: Options;
+  /** The model that suggests wording; "" = nobody. */
+  adviser: string;
   editable: boolean;
   renderVersion: number;
   play: (url: string) => void;
@@ -131,7 +194,7 @@ interface RowProps {
   onSelect?: (id: number) => void;
 }
 
-function Row({ seg, projectId, options, editable, renderVersion, play, onChange, onError, multiSpeaker, selected, onSelect }: RowProps) {
+function Row({ seg, projectId, options, adviser, editable, renderVersion, play, onChange, onError, multiSpeaker, selected, onSelect }: RowProps) {
   const t = useT();
   const item = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -144,6 +207,7 @@ function Row({ seg, projectId, options, editable, renderVersion, play, onChange,
   const [hint, setHint] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [showTiming, setShowTiming] = useState(false);
+  const [ideas, setIdeas] = useState<string[] | "asking" | null>(null);
 
   const dirty = text !== seg.translated_text || voice !== (seg.voice_id ?? "") || Number(start) !== seg.start || Number(end) !== seg.end;
   const fit = seg.fit_status ? FIT[seg.fit_status] : undefined;
@@ -170,6 +234,19 @@ function Row({ seg, projectId, options, editable, renderVersion, play, onChange,
       });
       onChange();
     });
+
+  // not through run(): the line stays editable while the model thinks
+  const suggest = (kind: "better" | "shorter") => {
+    setIdeas("asking");
+    onError(null);
+    api
+      .suggest(projectId, seg.id, { model: adviser, text, kind })
+      .then((r) => setIdeas(r.options))
+      .catch((e: unknown) => {
+        setIdeas(null);
+        onError(e instanceof Error ? e.message : String(e));
+      });
+  };
 
   const preview = () =>
     run(async () => {
@@ -207,6 +284,29 @@ function Row({ seg, projectId, options, editable, renderVersion, play, onChange,
         disabled={!editable || working}
         onChange={(e) => setText(e.target.value)}
       />
+      {ideas === "asking" && <p className="mt-1 text-xs text-muted" role="status">{t("Thinking about other wording…")}</p>}
+      {Array.isArray(ideas) && (
+        <div className="mt-1 space-y-1">
+          <p className="text-xs text-muted">{t("Click a version to put it in the line. It is kept only when you press Save.")}</p>
+          <ul aria-label={t("Suggestions for line {n}", { n: seg.id })} className="space-y-1">
+            {ideas.map((idea) => (
+              <li key={idea}>
+                <button
+                  type="button"
+                  disabled={!editable || working}
+                  onClick={() => setText(idea)}
+                  className={`w-full rounded-md border px-2 py-1 text-left text-sm hover:border-accent ${idea === text ? "border-accent" : "border-line"}`}
+                >
+                  {idea} <span className="text-xs text-muted">({t("{n} characters", { n: idea.length })})</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="text-xs underline" onClick={() => setIdeas(null)}>
+            {t("Hide suggestions")}
+          </button>
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <select aria-label={t("Voice for line {n}", { n: seg.id })} className={`${input} w-auto`} value={voice} disabled={!editable || working} onChange={(e) => setVoice(e.target.value)}>
           <option value="">{seg.effective_voice ? t("default ({voice})", { voice: seg.effective_voice }) : t("default voice")}</option>
@@ -221,6 +321,16 @@ function Row({ seg, projectId, options, editable, renderVersion, play, onChange,
           <button type="button" onClick={() => play(api.segmentAudioUrl(projectId, seg.id, renderVersion))} className="btn-secondary btn-sm">
             {t("▶ Rendered")}
           </button>
+        )}
+        {adviser !== "" && editable && (
+          <>
+            <button type="button" onClick={() => suggest("better")} disabled={working || ideas === "asking" || !text.trim()} className="btn-secondary btn-sm">
+              {t("Suggest better")}
+            </button>
+            <button type="button" onClick={() => suggest("shorter")} disabled={working || ideas === "asking" || !text.trim()} className="btn-secondary btn-sm">
+              {t("Suggest shorter")}
+            </button>
+          </>
         )}
         <button type="button" onClick={() => setShowTiming((v) => !v)} className="text-sm underline" aria-expanded={showTiming}>
           {t("Timing")}

@@ -20,6 +20,7 @@ from localdub.api.common import (
     PreviewRequest,
     SegmentPatch,
     SpeakerVoices,
+    SuggestRequest,
 )
 from localdub.core.audio.waveform import peaks_payload
 from localdub.core.diarize.pitch import load_speaker_genders
@@ -34,7 +35,9 @@ from localdub.core.timeline.edits import (
 )
 from localdub.core.timeline.fit import available_windows
 from localdub.core.timeline.models import DialogueSegment, ReviewStatus
-from localdub.core.translation.prompts import normalize_punctuation
+from localdub.core.translation.cli import CliError, is_cloud
+from localdub.core.translation.cli.translator import CliTranslator
+from localdub.core.translation.prompts import char_budget, normalize_punctuation
 from localdub.core.tts.base import VOICES, default_speaker_voices
 from localdub.pipeline import default_providers
 
@@ -239,6 +242,44 @@ def build(ctx: AppContext) -> APIRouter:
         if path is None or not path.is_file():
             raise HTTPException(404, "No audio for this segment")
         return FileResponse(path, media_type="audio/wav", content_disposition_type="inline")
+
+    # ----- other wordings from the user's Claude or ChatGPT account ------------------------------
+    asking = threading.BoundedSemaphore(2)  # each one starts a program
+
+    @router.post("/api/projects/{pid}/segments/{sid}/suggest")
+    def suggest(pid: int, sid: int, req: SuggestRequest) -> dict[str, Any]:
+        """Only proposes: nothing is stored until the user saves a line."""
+        require_project(pid)
+        problem = ctx.accounts.problem(req.model) if is_cloud(req.model) else "Not a cloud model."
+        if problem:
+            raise HTTPException(409, problem)
+        wd = project_dir(pid) / "work"
+        _, segs = base_segments(pid)
+        seg = next((x for x in segs if x.id == sid), None)
+        if seg is None:
+            raise HTTPException(404, "Segment not found")
+        translation = wd / "translation.json"
+        if not translation.is_file():
+            raise HTTPException(409, "Nothing to edit yet: translation has not finished")
+        source_lang = json.loads(translation.read_text(encoding="utf-8")).get("source_lang", "en")
+        apply_edits(segs, load_edits(wd / "edits.json"))
+        if not asking.acquire(blocking=False):
+            raise HTTPException(429, "Two suggestions are already being made. Wait for them.")
+        try:
+            translator = CliTranslator(req.model, chars_per_second=settings.chars_per_second)
+            options = translator.suggest(
+                segs,
+                sid,
+                current=req.text.strip(),
+                budget=char_budget(seg.duration, settings.chars_per_second),
+                kind=req.kind,
+                source_lang=str(source_lang),
+            )
+        except CliError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        finally:
+            asking.release()
+        return {"options": options}
 
     # ----- speech made on the spot: previews and voice samples ---------------------------------
     preview_lock = threading.Lock()

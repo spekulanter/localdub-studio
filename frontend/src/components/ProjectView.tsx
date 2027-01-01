@@ -272,6 +272,7 @@ export function ProjectView({ projectId, options, health, onChanged, onDeleted, 
           projectId={projectId}
           data={segments}
           options={options}
+          llmModel={project.llm_model}
           editable={editable}
           selectedId={selectedId}
           onSelect={setSelectedId}

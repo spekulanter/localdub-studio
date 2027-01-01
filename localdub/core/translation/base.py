@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from pathlib import Path
+from typing import Protocol, runtime_checkable
 
 from localdub.core.timeline.models import DialogueSegment
 
@@ -19,4 +20,15 @@ class TranslationProvider(Protocol):
 
     def close(self) -> None:
         """Release model memory (e.g. unload from VRAM)."""
+        ...
+
+
+@runtime_checkable
+class Resumable(Protocol):
+    """A provider that keeps what it has translated so far, for when it is interrupted."""
+
+    def resume_from(self, path: Path) -> None: ...
+
+    def finished(self) -> None:
+        """The whole translation is stored: forget the partial one."""
         ...

@@ -14,6 +14,7 @@ from pathlib import Path
 from localdub.api.db import Database
 from localdub.config import Settings
 from localdub.core.platform import kill_tree, pid_alive
+from localdub.core.translation.cli import is_cloud
 
 log = logging.getLogger(__name__)
 
@@ -113,7 +114,7 @@ class JobManager:
     # ----- internals ---------------------------------------------------------------------
     def _unload_ollama(self, project_id: int) -> None:
         project = self.db.get_project(project_id)
-        if project is None:
+        if project is None or is_cloud(project["llm_model"]):
             return
         from localdub.core.translation.ollama_provider import OllamaClient
 

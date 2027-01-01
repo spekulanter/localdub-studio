@@ -47,9 +47,13 @@ class ModelState:
             value = self._data["selected"].get(role)
             return str(value) if value else None
 
-    def set_selected(self, role: str, entry_id: str) -> None:
+    def set_selected(self, role: str, entry_id: str | None) -> None:
+        """None: back to the default of the role."""
         with self._lock:
-            self._data["selected"][role] = entry_id
+            if entry_id is None:
+                self._data["selected"].pop(role, None)
+            else:
+                self._data["selected"][role] = entry_id
             self._save()
 
     # ----- custom Ollama models ------------------------------------------------------------

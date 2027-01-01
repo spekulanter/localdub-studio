@@ -22,6 +22,8 @@ from localdub.api.jobs import JobManager
 from localdub.config import Settings
 from localdub.core import usersettings
 from localdub.core.modelmgr.manager import ModelManager
+from localdub.core.translation.cli import is_cloud
+from localdub.core.translation.cli.accounts import Accounts
 
 log = logging.getLogger(__name__)
 
@@ -152,6 +154,14 @@ class PreviewRequest(BaseModel):
     voice: str | None = None
 
 
+class SuggestRequest(BaseModel):
+    """Other wordings for one line, from the user's Claude or ChatGPT account."""
+
+    model: str
+    text: str = Field(max_length=600)  # what stands in the editor, saved or not
+    kind: Literal["better", "shorter"] = "better"
+
+
 def instance_id(settings: Settings) -> str:
     """Names the data folder a server works with, without giving the folder away."""
     folder = os.path.normcase(str(settings.data_dir.resolve()))
@@ -184,7 +194,8 @@ class AppContext:
         settings.max_upload_mb = stored.get("max_upload_mb", self.default_upload_mb)
         self.db = Database(settings.data_dir / "localdub.sqlite")
         self.jobs = JobManager(self.db, settings)
-        self.mgr = ModelManager(settings, self.db.any_active)
+        self.accounts = Accounts(settings.cloud_accounts)
+        self.mgr = ModelManager(settings, self.db.any_active, self.accounts)
         self.preview_tts: Any = None  # made on first use, closed when the server stops
         self._edits_guard = threading.Lock()
         self._edits_locks: dict[int, threading.Lock] = {}
@@ -262,6 +273,8 @@ class AppContext:
     def default_llm(self) -> str:
         """The translation model new dubs start with: the user's pick, else the setting."""
         picked = self.mgr.state.selected("translation")
+        if picked and self.accounts.usable(picked):
+            return picked
         entry = next((e for e in self.mgr.entries() if e.id == picked), None) if picked else None
         return str(entry.source["tag"]) if entry else self.settings.translation_model
 
@@ -294,6 +307,10 @@ class AppContext:
             )
         if not self.settings.require_models_before_jobs:
             return
+        if is_cloud(llm_model):
+            problem = self.accounts.problem(str(llm_model))
+            if problem:  # nothing to download: the user has to sign in
+                raise HTTPException(409, problem)
         missing = self.mgr.missing_for(asr_id, llm_model)
         if missing:
             what = "; ".join(missing)

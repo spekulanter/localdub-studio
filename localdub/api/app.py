@@ -23,10 +23,11 @@ from localdub.api.common import (  # noqa: F401 - re-exported: other modules and
     safe_filename,
     separation_available,
 )
-from localdub.api.routes import jobs, meta, models, projects, results, segments, update
+from localdub.api.routes import accounts, jobs, meta, models, projects, results, segments, update
 from localdub.api.security import SecurityMiddleware
 from localdub.config import Settings
 from localdub.core import updates
+from localdub.core.translation.cli.base import terminate_active
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ def create_app(settings: Settings | None = None, *, start_queue: bool = True) ->
         yield
         if start_queue:
             await asyncio.to_thread(ctx.jobs.stop)
+        await asyncio.to_thread(terminate_active)  # a suggestion nobody waits for anymore
         if ctx.preview_tts is not None:
             ctx.preview_tts.close()
 
@@ -61,7 +63,7 @@ def create_app(settings: Settings | None = None, *, start_queue: bool = True) ->
     app.state.quit = None  # the window sets this so an update can close the program properly
 
     # The order matters where paths overlap: `/api/projects/from-youtube` is in `projects`.
-    for module in (meta, update, models, projects, jobs, segments, results):
+    for module in (meta, update, accounts, models, projects, jobs, segments, results):
         app.include_router(module.build(ctx))
 
     dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"

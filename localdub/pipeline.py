@@ -42,7 +42,8 @@ from localdub.core.modelmgr.resolve import resolve_asr
 from localdub.core.timeline.edits import apply_edits, ensure_edits_file, load_edits
 from localdub.core.timeline.fit import available_windows, decide, place
 from localdub.core.timeline.models import DialogueSegment, FitStatus, Transcript
-from localdub.core.translation.base import TranslationProvider
+from localdub.core.translation.base import Resumable, TranslationProvider
+from localdub.core.translation.cli import is_cloud
 from localdub.core.translation.prompts import normalize_punctuation
 from localdub.core.tts.base import TTSProvider, default_speaker_voices
 
@@ -121,6 +122,14 @@ def default_providers(settings: Settings) -> Providers:
         )
 
     def translator() -> TranslationProvider:
+        if is_cloud(settings.translation_model):
+            from localdub.core.translation.cli.translator import CliTranslator
+
+            if not settings.cloud_accounts:
+                raise ValueError("Translation with Claude and ChatGPT is switched off.")
+            return CliTranslator(
+                settings.translation_model, chars_per_second=settings.chars_per_second
+            )
         from localdub.core.translation.ollama_provider import OllamaClient, OllamaTranslator
 
         return OllamaTranslator(
@@ -454,6 +463,8 @@ class Pipeline:
         segs = load_segments(self.p("dialogue.json"))
         src = self.source_lang or json.loads(self.p("dialogue.json").read_text("utf-8"))["language"]
         tr = self.providers.translator()
+        if isinstance(tr, Resumable):  # a long translation that stops half way continues there
+            tr.resume_from(self.p("translation.partial.json"))
         try:
             texts = tr.translate_segments(segs, src, self.target_lang)
         finally:
@@ -462,6 +473,8 @@ class Pipeline:
             seg.translated_text = text
         out = self.p("translation.json")
         save_segments(out, segs, model=self.s.translation_model, source_lang=src)
+        if isinstance(tr, Resumable):
+            tr.finished()
         return [out]
 
     def _uses_rubberband(self) -> bool:

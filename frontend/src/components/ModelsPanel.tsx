@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ModelInfo, ModelRole, ModelsResponse } from "../api";
 import { api } from "../api";
 import { useT } from "../i18n";
 import { formatBytes, percent } from "../lib/bytes";
+import { AccountsSection } from "./AccountsSection";
 
 interface Props {
   data: ModelsResponse | null;
   onChanged: () => void;
   error?: string | null;
+  /** Offer translation through the user's own Claude or ChatGPT account. */
+  cloudAccounts?: boolean;
 }
 
 const STATUS_LABEL: Record<ModelInfo["status"], string> = {
@@ -271,7 +274,7 @@ function Card({
   );
 }
 
-export function ModelsPanel({ data, onChanged, error }: Props) {
+export function ModelsPanel({ data, onChanged, error, cloudAccounts = false }: Props) {
   const t = useT();
   const [message, setMessage] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -330,7 +333,7 @@ export function ModelsPanel({ data, onChanged, error }: Props) {
         <p className="eyebrow mb-1.5">{t("Setup")}</p>
         <h2 className="font-display text-[30px] font-semibold leading-tight">{t("AI models")}</h2>
         <p className="text-sm text-muted">
-          {t("Everything runs on this computer. Models are downloaded once, you decide which ones, and you can update or delete them here. Dubbing needs one model for each of the three required steps.")}
+          {t("The models run on this computer. They are downloaded once, you decide which ones, and you can update or delete them here. Dubbing needs one model for each of the three required steps.")}
         </p>
       </div>
 
@@ -409,7 +412,8 @@ export function ModelsPanel({ data, onChanged, error }: Props) {
         const rows = view.models.filter((m) => m.role === role.id);
         if (rows.length === 0) return null;
         return (
-          <section key={role.id} aria-label={role.title} className="space-y-2">
+          <Fragment key={role.id}>
+          <section aria-label={role.title} className="space-y-2">
             <div>
               <h3 className="font-display text-xl font-semibold">
                 {role.title}{" "}
@@ -451,6 +455,8 @@ export function ModelsPanel({ data, onChanged, error }: Props) {
               </form>
             )}
           </section>
+          {role.id === "translation" && cloudAccounts && <AccountsSection onChanged={onChanged} />}
+          </Fragment>
         );
       })}
 

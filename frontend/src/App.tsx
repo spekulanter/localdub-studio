@@ -7,6 +7,7 @@ import { ModelsPanel } from "./components/ModelsPanel";
 import { NewProject } from "./components/NewProject";
 import { ProjectList } from "./components/ProjectList";
 import { ProjectView } from "./components/ProjectView";
+import { cloudOwner, isCloud } from "./lib/accounts";
 import { LANGS, useI18n, type Lang } from "./i18n";
 import { useTheme, type ThemePref } from "./i18n/theme";
 
@@ -100,6 +101,11 @@ export default function App() {
   });
   const ollamaOk = health?.ollama.reachable ?? false;
   const modelsNeeded = (models?.required_missing.length ?? 0) > 0;
+  const neededForCloud = (models?.required_missing ?? []).some((id) => {
+    const role = models?.models.find((m) => m.id === id)?.role;
+    return role !== "ollama" && role !== "translation";
+  });
+  const cloudDefault = isCloud(options?.default_llm) ? cloudOwner(options?.default_llm ?? "").title : null;
 
   // Ollama often starts a little after this window (both start with Windows), and until it answers nobody
   // knows which translation models it holds. Keep asking, and reload the model list as soon as it answers
@@ -135,7 +141,11 @@ export default function App() {
             </p>
           </div>
         </header>
-        <p className="-mt-2 text-[13px] leading-snug text-muted">{t("English → Slovak dubbing. Everything runs on this computer.")}</p>
+        <p className="-mt-2 text-[13px] leading-snug text-muted">
+          {cloudDefault
+            ? t("English → Slovak dubbing. {name} translates the text; everything else runs on this computer.", { name: cloudDefault })
+            : t("English → Slovak dubbing. Everything runs on this computer.")}
+        </p>
 
         <div className="space-y-1.5">
           <button onClick={() => setSelected("new")} className={`${selected === "new" ? "btn-primary" : "btn-secondary"} w-full justify-start`}>
@@ -157,21 +167,23 @@ export default function App() {
 
         <div
           className={`mt-auto flex items-center gap-2 rounded-[10px] border px-3 py-2 text-xs ${
-            health === null ? "border-line text-muted" : ollamaOk ? "border-ok/30 bg-ok-soft text-ok" : "border-warn/40 bg-warn-soft text-warn"
+            health === null ? "border-line text-muted" : ollamaOk || cloudDefault ? "border-ok/30 bg-ok-soft text-ok" : "border-warn/40 bg-warn-soft text-warn"
           }`}
           role="status"
         >
-          <span className={`size-2 shrink-0 rounded-full ${health === null ? "bg-line-strong" : ollamaOk ? "bg-ok" : "bg-warn"}`} />
+          <span className={`size-2 shrink-0 rounded-full ${health === null ? "bg-line-strong" : ollamaOk || cloudDefault ? "bg-ok" : "bg-warn"}`} />
           <span className="min-w-0 flex-1">
             {health === null
               ? t("Cannot reach the LocalDub server.")
+              : cloudDefault
+                ? t("{name} translates new dubs", { name: cloudDefault })
               : ollamaOk
                 ? t("Ollama connected · {n} models", { n: health.ollama.models.length })
                 : health.ollama.installed === false
                   ? t("Ollama is not installed. Install it on the AI models page: one click.")
                   : t("Ollama is not running. Translation will fail until you start it.")}
           </span>
-          {health !== null && !ollamaOk && health.ollama.installed !== false && (
+          {health !== null && !cloudDefault && !ollamaOk && health.ollama.installed !== false && (
             <button
               className="underline underline-offset-2"
               disabled={startingOllama}
@@ -267,6 +279,7 @@ export default function App() {
                   options={options}
                   health={health}
                   modelsMissing={modelsNeeded}
+                  modelsMissingForCloud={neededForCloud}
                   onOptionsChanged={refreshOptions}
                   onCreated={(p) => {
                     void refreshProjects();
@@ -277,7 +290,14 @@ export default function App() {
               </div>
               {selected === "models" && (
                 <div key="models" className="rise">
-                  <ModelsPanel data={models} onChanged={refreshModels} />
+                  <ModelsPanel
+                    data={models}
+                    cloudAccounts={options.cloud_accounts}
+                    onChanged={() => {
+                      refreshModels();
+                      refreshOptions(); // the default models may have changed
+                    }}
+                  />
                 </div>
               )}
               {selected !== "new" && selected !== "models" && (

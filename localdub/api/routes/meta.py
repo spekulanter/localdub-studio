@@ -76,6 +76,7 @@ def build(ctx: AppContext) -> APIRouter:
             "default_asr": ctx.asr_choice(""),
             "asr_choices": ctx.mgr.choices("asr", lang),
             "translation_choices": ctx.mgr.choices("translation", lang),
+            "cloud_accounts": settings.cloud_accounts,
             "stages": STAGES,
             "max_upload_mb": settings.max_upload_mb,
             "default_max_upload_mb": ctx.default_upload_mb,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Health, type Options, type Project, type YoutubeChoice } from "../api";
 import { useT } from "../i18n";
+import { cloudOwner, isCloud } from "../lib/accounts";
 import { OptionFields, type Settings } from "./OptionFields";
 import { YoutubeSource } from "./YoutubeSource";
 
@@ -10,6 +11,8 @@ interface Props {
   onCreated: (p: Project) => void;
   /** Required AI models are not downloaded yet. */
   modelsMissing?: boolean;
+  /** The same when Claude or ChatGPT translates: then Ollama and its model are not needed. */
+  modelsMissingForCloud?: boolean;
   /** Optional packages were installed: reload what the server can do. */
   onOptionsChanged?: () => void;
 }
@@ -85,7 +88,7 @@ export function initialSettings(options: Options, saved: Partial<Remembered> = l
   return {
     source_lang: lang,
     voice,
-    llm_model: typeof saved.llm_model === "string" && saved.llm_model ? saved.llm_model : options.default_llm,
+    llm_model: typeof saved.llm_model === "string" && saved.llm_model && (options.cloud_accounts || !isCloud(saved.llm_model)) ? saved.llm_model : options.default_llm,
     asr_id,
     original_audio: audio === "background" || audio === "duck" || audio === "mute" ? audio : options.separation_available ? "background" : "duck",
     keep_original_track: saved.keep_original_track === true, // off unless the user switched it on
@@ -98,7 +101,7 @@ export function initialSettings(options: Options, saved: Partial<Remembered> = l
   };
 }
 
-export function NewProject({ options, health, onCreated, modelsMissing = false, onOptionsChanged }: Props) {
+export function NewProject({ options, health, onCreated, modelsMissing = false, modelsMissingForCloud = modelsMissing, onOptionsChanged }: Props) {
   const t = useT();
   const [source, setSource] = useState<"file" | "youtube">("file");
   const [youtube, setYoutube] = useState<YoutubeChoice[]>([]);
@@ -113,6 +116,15 @@ export function NewProject({ options, health, onCreated, modelsMissing = false, 
       /* private window or blocked storage: the form still works, it just forgets */
     }
   }, [settings]);
+  // A model chosen on the AI models page "for new dubs" is meant for this form too, whatever it remembered.
+  const lastDefault = useRef(options.default_llm);
+  useEffect(() => {
+    if (lastDefault.current === options.default_llm) return;
+    lastDefault.current = options.default_llm;
+    setSettings((s) => ({ ...s, llm_model: options.default_llm }));
+  }, [options.default_llm]);
+  const cloud = isCloud(settings.llm_model);
+  const blocked = cloud ? modelsMissingForCloud : modelsMissing;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -204,7 +216,12 @@ export function NewProject({ options, health, onCreated, modelsMissing = false, 
       <div>
         <p className="eyebrow mb-1.5">{t("New dub")}</p>
         <h2 className="font-display text-[30px] font-semibold leading-tight">{t("Dub a video into Slovak")}</h2>
-        <p className="mt-1 text-sm text-muted">{t("Three steps: choose the video, check the language and voice, press the button. Speech recognition, translation and the Slovak voice all run on this computer.")}</p>
+        <p className="mt-1 text-sm text-muted">
+          {t("Three steps: choose the video, check the language and voice, press the button.")}{" "}
+          {cloud
+            ? t("Speech recognition and the Slovak voice run on this computer; {name} translates the text.", { name: cloudOwner(settings.llm_model).title })
+            : t("Speech recognition, translation and the Slovak voice all run on this computer.")}
+        </p>
       </div>
       <p className="eyebrow">{t("1 · The video")}</p>
       <div role="tablist" aria-label={t("Where is the video?")} className="seg">
@@ -277,7 +294,7 @@ export function NewProject({ options, health, onCreated, modelsMissing = false, 
         </p>
       )}
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={modelsMissing || (source === "file" ? files.length === 0 || tooBig.length > 0 : youtube.length === 0) || busy || (settings.clone_voice && !settings.clone_consent) || (settings.original_audio === "background" && !options.separation_available)} className="btn-primary">
+        <button type="submit" disabled={blocked || (source === "file" ? files.length === 0 || tooBig.length > 0 : youtube.length === 0) || busy || (settings.clone_voice && !settings.clone_consent) || (settings.original_audio === "background" && !options.separation_available)} className="btn-primary">
           {source === "youtube"
             ? busy
               ? (progress ?? t("Starting…"))
@@ -290,7 +307,7 @@ export function NewProject({ options, health, onCreated, modelsMissing = false, 
                 ? t("Upload and dub {n} videos", { n: files.length })
                 : t("Upload and start dubbing")}
         </button>
-        {modelsMissing && (
+        {blocked && (
           <span className="text-xs text-warn">{t("Download the AI models first (see the notice above).")}</span>
         )}
         {settings.clone_voice && !settings.clone_consent && (

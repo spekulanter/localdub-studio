@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # Translation (Ollama is local-only; the URL must point at a local server by default)
     ollama_url: str = "http://127.0.0.1:11434"
     translation_model: str = "translategemma:4b"
+    # Offer translation through the user's own Claude Code and Codex (their subscription). Opt-in:
+    # nothing is sent until the user picks such a model. False hides it completely.
+    cloud_accounts: bool = True
     translation_context_before: int = 2
     translation_context_after: int = 1
     # Slovak speech rate used to derive a per-segment character budget.

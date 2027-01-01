@@ -27,6 +27,7 @@ from localdub.core.platform import (
     pid_alive,
     prevent_sleep,
 )
+from localdub.core.translation.cli.base import terminate_active
 from localdub.core.youtube import ytdlp
 from localdub.core.youtube.remote import make_remote
 from localdub.pipeline import STAGES, Pipeline, PipelineError
@@ -102,6 +103,7 @@ def _watch(db: Database, job_id: int, parent_pid: int) -> None:
         if job is None or job["status"] != "running" or not pid_alive(parent_pid):
             log.warning("Server gone or job no longer running; exiting")
             ytdlp.terminate_active()  # os._exit would leave a running download behind
+            terminate_active()  # the same for Claude Code and Codex
             os._exit(3)
         db.update_job(job_id, heartbeat=time.time())
 

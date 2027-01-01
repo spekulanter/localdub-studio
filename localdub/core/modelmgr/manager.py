@@ -34,6 +34,8 @@ from localdub.core.modelmgr.handlers import (
     ollama_manifest,
 )
 from localdub.core.modelmgr.state import ModelState
+from localdub.core.translation.cli import is_cloud
+from localdub.core.translation.cli.accounts import Accounts
 from localdub.core.youtube import tools as youtube_tools
 
 log = logging.getLogger(__name__)
@@ -41,11 +43,17 @@ ACTIVE = ("queued", "running")
 
 
 class ModelManager:
-    def __init__(self, settings: Settings, jobs_active: Callable[[], bool] = lambda: False) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        jobs_active: Callable[[], bool] = lambda: False,
+        accounts: Accounts | None = None,
+    ) -> None:
         self.settings = settings
         self.catalog: Catalog = load_catalog()
         self.state = ModelState(settings.data_dir / "models-state.json")
         self.jobs_active = jobs_active
+        self.accounts = accounts or Accounts(settings.cloud_accounts)
         self._lock = threading.RLock()
         self._downloads: dict[str, dict[str, Any]] = {}
         self._queue: list[tuple[str, str]] = []  # (entry id, action)
@@ -90,6 +98,11 @@ class ModelManager:
                 return e
         return None
 
+    def cloud_choice(self) -> str | None:
+        """The Claude or ChatGPT model new dubs are translated with; None: a local model."""
+        picked = self.state.selected("translation")
+        return picked if self.accounts.usable(picked) else None
+
     def default_entry(self, role: str, ctx: Ctx | None = None) -> Entry | None:
         """What a new dub should use: the selection, or the default even if not yet downloaded."""
         return self.selected_entry(role, ctx) or self.catalog.default_of(role)
@@ -130,10 +143,27 @@ class ModelManager:
         asr = self.get(asr_id) if asr_id else self.default_entry("asr", ctx)
         if asr is not None and not self.handler(asr).installed(asr, ctx):
             out.append(f"Speech recognition: {asr.title}")
-        tag = llm_tag
+        tag = llm_tag or self.cloud_choice()
+        if tag is not None and is_cloud(tag):  # Ollama is not needed for it
+            problem = self.accounts.problem(tag)
+            if problem:
+                out.append(problem)
+        else:
+            out += self._missing_in_ollama(tag, ctx)
+        tts = self.catalog.default_of("tts")
+        if tts is not None and not self.handler(tts).installed(tts, ctx):
+            out.append(f"Slovak voice: {tts.title}")
+        ffmpeg = self.catalog.default_of("ffmpeg")  # only exists where LocalDub installs it (macOS)
+        if ffmpeg is not None and not self.handler(ffmpeg).installed(ffmpeg, ctx):
+            out.append("FFmpeg")
+        return out
+
+    def _missing_in_ollama(self, tag: str | None, ctx: Ctx) -> list[str]:
+        """Ollama itself, and the translation model in it (None: the default one)."""
         if tag is None:
             d = self.default_entry("translation", ctx)
             tag = str(d.source["tag"]) if d is not None else None
+        out: list[str] = []
         runtime = self.catalog.default_of("ollama")
         runtime_ok = runtime is None or self.handler(runtime).installed(runtime, ctx)
         if not runtime_ok:
@@ -144,12 +174,6 @@ class ModelManager:
                 out.append("Translation: Ollama is not running")
         elif tag and ollama_find(tags, str(tag)) is None:
             out.append(f"Translation model: {tag}")
-        tts = self.catalog.default_of("tts")
-        if tts is not None and not self.handler(tts).installed(tts, ctx):
-            out.append(f"Slovak voice: {tts.title}")
-        ffmpeg = self.catalog.default_of("ffmpeg")  # only exists where LocalDub installs it (macOS)
-        if ffmpeg is not None and not self.handler(ffmpeg).installed(ffmpeg, ctx):
-            out.append("FFmpeg")
         return out
 
     def required_missing(self, ctx: Ctx | None = None) -> list[str]:
@@ -157,7 +181,10 @@ class ModelManager:
         ctx = ctx or self.ctx()
         ollama_down = ctx.ollama_tags() is None and self._ollama_installed(ctx)
         missing = []
+        cloud = self.cloud_choice() is not None
         for role in self.catalog.roles:
+            if cloud and role.id in ("ollama", "translation"):
+                continue  # translated with Claude or ChatGPT: no local translation is needed
             if ollama_down and self._served_by_ollama(role.id):
                 # Ollama is installed but not answering (yet: it may still be starting), so
                 # whether its models are there cannot be known. The page offers to start it
@@ -187,6 +214,9 @@ class ModelManager:
         selected = {
             r.id: self.selected_entry(r.id, ctx) for r in self.catalog.roles if r.selectable
         }
+        cloud = self.cloud_choice()
+        if cloud:
+            selected["translation"] = None  # none of the local models is in use for new dubs
         titles = {e.id: e.text(lang)["title"] for e in self.entries()}
         rows = []
         for e in self.entries():
@@ -254,7 +284,13 @@ class ModelManager:
                     "description": r.text(lang)[1],
                     "required": r.required,
                     "selectable": r.selectable,
-                    "selected_id": chosen.id if (chosen := selected.get(r.id)) else None,
+                    "selected_id": (
+                        cloud
+                        if cloud and r.id == "translation"
+                        else chosen.id
+                        if (chosen := selected.get(r.id))
+                        else None
+                    ),
                 }
                 for r in self.catalog.roles
             ],

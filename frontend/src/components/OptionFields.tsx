@@ -3,6 +3,8 @@ import { ORIGINAL_AUDIO_LABELS } from "../lib/format";
 import { useRef, useState } from "react";
 import { api } from "../api";
 import { useT } from "../i18n";
+import { isCloud, useAccounts, usedBefore } from "../lib/accounts";
+import { CloudModelOptions, CloudNote } from "./CloudModels";
 import { InstallNotice } from "./InstallNotice";
 
 /** Plays a short Slovak sample of the chosen voice, so the voice can be picked by ear. */
@@ -91,6 +93,10 @@ export function OptionFields({ options, health, value, onChange, lockSource, dis
       value.asr_id !== options.default_asr ||
       value.llm_model !== options.default_llm,
   );
+  // asked only when it matters: such a model is chosen, or the list is open and the accounts are in use
+  const cloud = isCloud(value.llm_model);
+  const accounts = useAccounts(options.cloud_accounts === true && (cloud || (advancedOpen && usedBefore())));
+  const signedIn = accounts?.accounts.some((a) => a.signed_in) ?? false;
   const packagesInstalled = onPackagesInstalled ?? (() => undefined);
   const pytorchIntro = (size: string) => t("This needs an extra download of about {size} (PyTorch).", { size });
   const set = <K extends keyof Settings>(key: K, v: Settings[K]) => onChange({ ...value, [key]: v });
@@ -105,7 +111,7 @@ export function OptionFields({ options, health, value, onChange, lockSource, dis
   };
   const known = new Map((options.translation_choices ?? []).map((c) => [c.tag ?? c.id, c]));
   const installedInOllama = new Set(health?.ollama.models ?? []);
-  const llmChoices = Array.from(new Set([value.llm_model, ...known.keys(), ...installedInOllama]));
+  const llmChoices = Array.from(new Set([...(cloud ? [] : [value.llm_model]), ...known.keys(), ...installedInOllama]));
   const llmLabel = (m: string) => {
     const c = known.get(m);
     // either answer is enough: the model list (options) and Ollama's own list (health) are loaded separately
@@ -171,6 +177,11 @@ export function OptionFields({ options, health, value, onChange, lockSource, dis
           </p>
         )}
       </div>
+      {cloud && (
+        <div className="sm:col-span-2">
+          <CloudNote model={value.llm_model} accounts={accounts} />
+        </div>
+      )}
       <details
         className="sm:col-span-2 rounded-md border border-line p-3"
         open={advancedOpen}
@@ -197,14 +208,20 @@ export function OptionFields({ options, health, value, onChange, lockSource, dis
             <span className="mt-1 block text-xs text-muted">{t("Choose and download models on the AI models page.")}</span>
           </label>
           <label className="text-sm">
-            <span className="mb-1 block font-medium">{t("Translation model (Ollama)")}</span>
+            <span className="mb-1 block font-medium">{t("Translation model")}</span>
             <select className={field} value={value.llm_model} onChange={(e) => set("llm_model", e.target.value)}>
-              {llmChoices.map((m) => (
-                <option key={m} value={m}>
-                  {llmLabel(m)}
-                </option>
-              ))}
+              <optgroup label={t("On this computer (Ollama)")}>
+                {llmChoices.map((m) => (
+                  <option key={m} value={m}>
+                    {llmLabel(m)}
+                  </option>
+                ))}
+              </optgroup>
+              <CloudModelOptions accounts={accounts} value={value.llm_model} />
             </select>
+            {options.cloud_accounts && !cloud && !signedIn && (accounts !== null || !usedBefore()) && (
+              <span className="mt-1 block text-xs text-muted">{t("Your Claude or ChatGPT subscription can translate too: sign in on the AI models page.")}</span>
+            )}
           </label>
           <div className="sm:col-span-2 space-y-3">
             <div className="text-sm">

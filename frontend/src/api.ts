@@ -56,6 +56,36 @@ export interface Options {
   default_max_upload_mb: number;
   free_disk_mb: number;
   separation_available: boolean;
+  /** Translation through the user's own Claude or ChatGPT account is offered. */
+  cloud_accounts?: boolean;
+}
+
+/** One of the two accounts, as its official program describes it. Never holds a password or a token. */
+export interface Account {
+  key: string;
+  title: string;
+  /** the program that does the work, e.g. "Claude Code" */
+  program: string;
+  install_url: string;
+  installed: boolean;
+  signed_in: boolean;
+  plan: string | null;
+  /** signed in with an API key: every request costs money */
+  pays_per_use: boolean;
+  models: { id: string; name: string; default: boolean }[];
+}
+
+export interface AccountsResponse {
+  enabled: boolean;
+  accounts: Account[];
+  /** the model new dubs are translated with; null = a local one */
+  selected: string | null;
+}
+
+export interface PlanLimit {
+  minutes: number;
+  used_percent: number;
+  resets_at: number | null;
 }
 
 export interface UpdateInfo {
@@ -104,6 +134,8 @@ export interface SegmentsResponse {
   speaker_voices: Record<string, string>;
   speaker_defaults: Record<string, string>;
   speaker_gender_estimate: Record<string, string>;
+  /** Names of damaged edit files that were kept instead of overwritten. */
+  edits_set_aside?: string[];
 }
 
 /** Fields sent in a segment PATCH. A key set to null clears that edit. */
@@ -346,6 +378,13 @@ export const api = {
     request<SegmentsResponse>(`/api/projects/${projectId}/speakers`, json("PUT", { voices })),
   segmentAudioUrl: (projectId: number, id: number, version: string | number = 0) =>
     `/api/projects/${projectId}/segments/${id}/audio?v=${version}`,
+  accounts: (refresh = false) => request<AccountsResponse>(`/api/accounts${refresh ? "?refresh=true" : ""}`),
+  account: (key: string) => request<Account>(`/api/accounts/${encodeURIComponent(key)}?refresh=true`),
+  accountSignIn: (key: string) => request<{ opened: boolean }>(`/api/accounts/${encodeURIComponent(key)}/sign-in`, json("POST", {})),
+  accountLimits: (key: string) => request<{ limits: PlanLimit[] }>(`/api/accounts/${encodeURIComponent(key)}/limits`),
+  selectAccountModel: (model: string | null) => request<{ selected: string | null }>("/api/accounts/selected", json("PUT", { model })),
+  suggest: (projectId: number, id: number, body: { model: string; text: string; kind: "better" | "shorter" }) =>
+    request<{ options: string[] }>(`/api/projects/${projectId}/segments/${id}/suggest`, json("POST", body)),
   /** Synthesise the (possibly unsaved) text with a voice and return a playable blob URL. */
   async previewSegment(projectId: number, id: number, body: { text?: string; voice?: string }): Promise<Preview> {
     const res = await fetch(`/api/projects/${projectId}/segments/${id}/preview`, json("POST", body));
