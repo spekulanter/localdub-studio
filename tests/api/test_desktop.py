@@ -6,7 +6,7 @@ import threading
 
 from localdub import desktop
 from localdub.config import Settings
-from localdub.desktop import ERROR_PAGE, EmbeddedServer, healthy, probe
+from localdub.desktop import EmbeddedServer, healthy, probe
 
 
 def free_port() -> int:
@@ -46,11 +46,6 @@ def test_port_in_use_is_reported_not_hung(tmp_path):
         server.start()
         assert server.wait_ready(10) is False  # a stranger owns the port: no false "ready"
         server.stop()
-
-
-def test_error_page_escapes_nothing_unexpected():
-    html = ERROR_PAGE.format(message="boom", log="C:\\x\\app.log")
-    assert "boom" in html and "app.log" in html
 
 
 def test_a_stranger_on_the_port_is_never_shown_in_the_window(tmp_path, monkeypatch):

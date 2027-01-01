@@ -9,6 +9,7 @@ resumes the next time). If the window component is unavailable the app opens in 
 from __future__ import annotations
 
 import ctypes
+import html
 import http.client
 import json
 import logging
@@ -24,6 +25,7 @@ from typing import Any, Literal
 
 from localdub.config import Settings
 from localdub.core.platform import disable_power_throttling, keep_awake
+from localdub.window_frame import OwnFrame
 
 log = logging.getLogger("localdub.desktop")
 
@@ -34,27 +36,74 @@ MUTEX_NAME = "LocalDubStudioRunning"
 ICON = Path(__file__).resolve().parent / "assets" / "localdub-orange.ico"
 ICON_PNG = Path(__file__).resolve().parent / "assets" / "localdub-orange.png"
 
-SPLASH = """<!doctype html><meta charset="utf-8"><title>LocalDub Studio</title>
-<style>
-  html,body{height:100%;margin:0;font-family:Segoe UI,system-ui,sans-serif}
-  body{display:flex;align-items:center;justify-content:center;background:#12100d;color:#efe8d9}
-  .box{text-align:center}
-  h1{font-weight:600;margin:0 0 .4rem;font-family:Georgia,serif}
-  p{color:#a39a87;margin:0}
-  .dot{display:inline-block;width:10px;height:10px;margin:18px 4px 0;border-radius:50%;
-       background:#ff6b3d;animation:b 1.2s infinite ease-in-out}
-  .dot:nth-child(2){animation-delay:.2s}
-  .dot:nth-child(3){animation-delay:.4s}
-  @keyframes b{0%,80%,100%{opacity:.2}40%{opacity:1}}
-</style>
-<div class="box"><h1>LocalDub Studio</h1><p>Starting&hellip;</p>
-<span class="dot"></span><span class="dot"></span><span class="dot"></span></div>"""
+# The two pages the window shows without the server. They wear the dark colours of the app.
+BAR = """<header><b>LocalDub Studio</b>
+<button data-do="minimize" aria-label="Minimise"><svg><path d="M0 5.5h10"/></svg></button>
+<button data-do="close" aria-label="Close"><svg><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+</header>
+<script>
+  const tell = (action) => {
+    const shared = window.pywebview && window.pywebview.state;
+    if (shared) shared.window_action = action + " " + Date.now();
+  };
+  const bar = document.querySelector("header");
+  for (const b of bar.querySelectorAll("button")) b.onclick = () => tell(b.dataset.do);
+  bar.onmousedown = (e) => {
+    if (e.button === 0 && !e.target.closest("button")) tell(e.detail > 1 ? "maximize" : "drag");
+  };
+</script>"""
 
-ERROR_PAGE = """<!doctype html><meta charset="utf-8"><title>LocalDub Studio</title>
-<body style="font-family:Segoe UI,sans-serif;background:#12100d;color:#efe8d9;padding:3rem">
-<h2>LocalDub Studio could not start</h2>
-<pre style="white-space:pre-wrap;color:#ff8a80">{message}</pre>
-<p>Details are in <code>{log}</code>.</p>"""
+STYLE = """<style>
+  html,body{height:100%;margin:0}
+  body{font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+  body{background:#0b1016;color:#eef3f8}
+  header{position:fixed;inset:0 0 auto;height:48px;display:flex;align-items:center;
+         padding-left:16px;background:#0f151d;border-bottom:1px solid #222b35;
+         user-select:none}
+  header b{flex:1;font-weight:600}
+  header button{width:46px;height:48px;border:0;background:none;color:inherit}
+  header button:hover{background:#1d2733}
+  header svg{width:10px;height:10px;fill:none;stroke:currentColor}
+  h1{font-size:26px;font-weight:600;letter-spacing:-.02em;margin:0}
+  p{color:#9dacbb;margin:0}
+  .box{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .box p{margin-top:6px}
+  .wave{display:flex;gap:4px;align-items:center;height:56px;margin-bottom:14px}
+  .wave i{width:5px;border-radius:3px;background:#ff6f4e;animation:w 1.4s infinite ease-in-out}
+  .wave i:nth-child(-n+4){background:#5c9dff}
+  @keyframes w{0%,100%{transform:scaleY(.45)}50%{transform:none}}
+  @media (prefers-reduced-motion:reduce){.wave i{animation:none}}
+  .wrong{max-width:70ch;padding:96px 48px 48px}
+  pre{white-space:pre-wrap;color:#ff8795;background:#141c26;border-radius:12px;padding:16px}
+  code{color:#eef3f8}
+</style>"""
+
+_WAVE = "".join(
+    f'<i style="height:{h}%;animation-delay:{n * 90}ms"></i>'
+    for n, h in enumerate((34, 62, 100, 54, 78, 40, 92, 60, 30))
+)
+
+
+def _page(body: str, own_frame: bool) -> str:
+    head = '<!doctype html><meta charset="utf-8"><title>LocalDub Studio</title>'
+    return f"{head}{STYLE}{BAR if own_frame else ''}{body}"
+
+
+def splash_page(own_frame: bool = False) -> str:
+    return _page(
+        f'<div class="box"><div class="wave">{_WAVE}</div>'
+        "<h1>LocalDub Studio</h1><p>Starting&hellip;</p></div>",
+        own_frame,
+    )
+
+
+def error_page(message: str, log_path: Path | str, own_frame: bool = False) -> str:
+    return _page(
+        '<div class="wrong"><h1>LocalDub Studio could not start</h1>'
+        f"<pre>{html.escape(message)}</pre>"
+        f"<p>Details are in <code>{html.escape(str(log_path))}</code>.</p></div>",
+        own_frame,
+    )
 
 
 def probe(url: str, instance: str, timeout: float = 2.0) -> Literal["ours", "other", "none"]:
@@ -246,9 +295,15 @@ def run_app(settings: Settings | None = None) -> int:
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     window = webview.create_window(
-        TITLE, html=SPLASH, width=1360, height=900, min_size=(1000, 700), background_color="#12100d"
+        TITLE,
+        html=splash_page(own_frame=sys.platform == "win32"),
+        width=1360,
+        height=900,
+        min_size=(1000, 700),
+        background_color="#0b1016",
     )
     assert window is not None
+    frame = OwnFrame(window)
 
     leaving: list[bool] = []
 
@@ -266,17 +321,18 @@ def run_app(settings: Settings | None = None) -> int:
         return None
 
     def boot() -> None:
+        # runs beside the window: only once it is there is it known whose title bar it has
+        window.events.shown.wait(30)
         _set_window_icon(window)
         if server is not None and not server.wait_ready():
             detail = f"{server.error}" if server.error else "The server did not respond in time."
-            window.load_html(ERROR_PAGE.format(message=detail, log=log_path))
+            window.load_html(error_page(detail, log_path, frame.active))
             return
         if server is None and not healthy(url, instance):
-            window.load_html(
-                ERROR_PAGE.format(message="The server is not reachable.", log=log_path)
-            )
+            window.load_html(error_page("The server is not reachable.", log_path, frame.active))
             return
-        window.load_url(url)
+        # the page draws its own title bar only where the window really has none
+        window.load_url(f"{url}/?window=own" if frame.active else url)
         log.info("Window loaded %s", url)
 
     window.events.closing += on_closing

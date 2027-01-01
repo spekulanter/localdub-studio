@@ -81,6 +81,15 @@ Mux: `-map 0:v:0 -c:v copy` (refuses codecs MP4 cannot hold rather than silently
 Slovak AAC track default, original audio kept as the second track, `-t <source duration>`,
 `comment` metadata discloses AI generation.
 
+## The window
+`localdub/desktop.py` opens the page in WebView2 (Windows) or WebKit (macOS) through pywebview. On Windows
+`localdub/window_frame.py` gives the strip of the system title bar to the page (`WM_NCCALCSIZE`) and opens it with
+`?window=own`; only then does `TitleBar.tsx` draw the window buttons. The page cannot call into the program: the CSP
+forbids what pywebview's `js_api` needs. It sets one shared value, `window_action`, and the program knows five of them
+(minimize, maximize, close, drag, resize-top). Everything else about the frame stays with Windows.
+
+The look lives in `frontend/src/index.css`: blue (`orig`) is always the original, coral (`dub`) always the Slovak dub.
+
 ## Windows specifics
 - `core/platform.disable_power_throttling()` opts the process out of EcoQoS. Without it,
   processes without a foreground window ran Supertonic 5–10× slower on E-cores.
