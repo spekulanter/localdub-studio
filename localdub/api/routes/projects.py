@@ -251,7 +251,7 @@ def build(ctx: AppContext) -> APIRouter:
             jobs.cancel(active["id"])
         job_ids = [j["id"] for j in db.list_jobs(pid)]
         db.delete_project(pid)
-        shutil.rmtree(ctx.project_dir(pid), ignore_errors=True)
+        ctx.remove_project_files(pid)
         for job_id in job_ids:  # the job logs live outside the project folder
             for log_file in (settings.data_dir / "logs").glob(f"job-{job_id}.log*"):
                 log_file.unlink(missing_ok=True)

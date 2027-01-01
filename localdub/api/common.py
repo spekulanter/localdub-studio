@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
+import shutil
+import threading
+import time
 import unicodedata
 from pathlib import Path
 from typing import Any, Literal
@@ -19,7 +23,10 @@ from localdub.config import Settings
 from localdub.core import usersettings
 from localdub.core.modelmgr.manager import ModelManager
 
+log = logging.getLogger(__name__)
+
 APP_NAME = "LocalDub Studio"
+DELETED_MARKER = ".deleted"  # in the folder of a project that could not be deleted completely
 ALLOWED_SUFFIXES = {".mp4", ".m4v", ".mov", ".mkv"}
 SOURCE_LANGS = {
     "en": "English", "de": "German", "it": "Italian", "es": "Spanish", "ja": "Japanese",
@@ -179,10 +186,45 @@ class AppContext:
         self.jobs = JobManager(self.db, settings)
         self.mgr = ModelManager(settings, self.db.any_active)
         self.preview_tts: Any = None  # made on first use, closed when the server stops
+        self._edits_guard = threading.Lock()
+        self._edits_locks: dict[int, threading.Lock] = {}
 
     # ----- projects --------------------------------------------------------------------------
     def project_dir(self, pid: int) -> Path:
         return self.settings.data_dir / "projects" / str(pid)
+
+    def edits_lock(self, pid: int) -> threading.Lock:
+        """Held while `edits.json` of a project is read, changed and written back."""
+        with self._edits_guard:
+            return self._edits_locks.setdefault(pid, threading.Lock())
+
+    def remove_project_files(self, pid: int) -> bool:
+        """Delete the folder of a deleted project. False if something in it is still in use.
+
+        Windows does not delete an open file (the player may still be reading the video). Such a
+        folder is marked, and `remove_leftovers` deletes it when the program starts again.
+        """
+        folder = self.project_dir(pid)
+        for pause in (0.0, 0.2, 0.5, 1.0):
+            time.sleep(pause)
+            shutil.rmtree(folder, ignore_errors=True)
+            if not folder.exists():
+                return True
+        try:
+            (folder / DELETED_MARKER).touch()
+        except OSError:
+            log.warning("Could not mark %s for deletion", folder, exc_info=True)
+        log.warning("%s is in use; it is deleted at the next start", folder)
+        return False
+
+    def remove_leftovers(self) -> None:
+        """Finish deletions that were blocked by an open file. Only folders marked for it."""
+        for marker in (self.settings.data_dir / "projects").glob(f"*/{DELETED_MARKER}"):
+            name = marker.parent.name
+            if name.isdigit() and self.db.get_project(int(name)) is None:
+                shutil.rmtree(marker.parent, ignore_errors=True)
+                if marker.parent.exists():
+                    marker.touch()
 
     def require_project(self, pid: int) -> dict[str, Any]:
         row = self.db.get_project(pid)

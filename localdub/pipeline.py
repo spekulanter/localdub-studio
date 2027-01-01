@@ -208,6 +208,7 @@ class Pipeline:
         if from_stage is not None:
             self.store.invalidate(STAGES[STAGES.index(from_stage) :])
         last = STAGES.index(to_stage) if to_stage else len(STAGES) - 1
+        load_edits(self.p("edits.json"))  # a damaged file is set aside before it is an input
         ensure_edits_file(self.p("edits.json"))
         result: dict[str, str] = {}
         for stage in STAGES[: last + 1]:

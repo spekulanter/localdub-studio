@@ -9,15 +9,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import time
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from localdub.core.jobs.checkpoints import atomic_write_json
+from localdub.core.jobs.checkpoints import atomic_write_json, with_retries
 from localdub.core.timeline.models import DialogueSegment, ReviewStatus
 
+log = logging.getLogger(__name__)
+
 MIN_SEGMENT_S = 0.3
+SET_ASIDE = "edits.unreadable-"
 
 
 def source_hash(text: str) -> str:
@@ -46,12 +51,25 @@ class Edits(BaseModel):
 
 
 def load_edits(path: Path) -> Edits:
+    """The saved edits. A damaged file is set aside (never overwritten) and counts as no edits.
+
+    A file that only cannot be read right now (an antivirus scan, a sync program) is tried again
+    and then raises OSError: taking it for empty would make the next save delete the user's work.
+    """
     if not path.is_file():
         return Edits()
     try:
-        return Edits.model_validate(json.loads(path.read_text(encoding="utf-8")))
-    except (ValueError, OSError):
+        return Edits.model_validate(json.loads(with_retries(lambda: path.read_text("utf-8"))))
+    except ValueError:
+        aside = path.with_name(f"{SET_ASIDE}{time.strftime('%Y%m%d-%H%M%S')}.json")
+        log.exception("%s is damaged; it is kept as %s", path, aside.name)
+        with_retries(lambda: path.replace(aside))
         return Edits()
+
+
+def set_aside(workdir: Path) -> list[str]:
+    """Names of damaged edit files that were kept in this folder."""
+    return sorted(p.name for p in workdir.glob(f"{SET_ASIDE}*.json"))
 
 
 def save_edits(path: Path, edits: Edits) -> None:

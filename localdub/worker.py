@@ -7,6 +7,7 @@ itself if the server disappears, so a crashed server never leaves a GPU-holding 
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import logging
 import os
 import re
@@ -210,11 +211,15 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     log_path = args.data_dir / "logs" / f"job-{args.job}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    handlers: list[logging.Handler] = [logging.FileHandler(log_path, encoding="utf-8")]
+    if sys.stderr is not None and sys.stderr.isatty():  # started by hand
+        handlers.append(logging.StreamHandler())
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
-        handlers=[logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler()],
+        handlers=handlers,
     )
+    faulthandler.enable()  # a crash inside a library (CUDA, ONNX) names the place it happened
     return run_job(args.data_dir, args.job, args.parent_pid)
 
 

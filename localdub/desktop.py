@@ -29,6 +29,7 @@ log = logging.getLogger("localdub.desktop")
 
 TITLE = "LocalDub Studio"
 APP_ID = "LocalDub.Studio"
+MAX_LOG_BYTES = 5 * 1024 * 1024
 MUTEX_NAME = "LocalDubStudioRunning"
 ICON = Path(__file__).resolve().parent / "assets" / "localdub-orange.ico"
 ICON_PNG = Path(__file__).resolve().parent / "assets" / "localdub-orange.png"
@@ -103,6 +104,11 @@ def _setup_file_logging(settings: Settings) -> Path:
     log_dir = settings.data_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     path = log_dir / "app.log"
+    try:  # once per start: the file stays open afterwards, so it cannot be moved later
+        if path.is_file() and path.stat().st_size > MAX_LOG_BYTES:
+            path.replace(log_dir / "app.log.1")
+    except OSError:
+        pass  # another window is using it
     handler = logging.FileHandler(path, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
     root = logging.getLogger()

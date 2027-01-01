@@ -142,6 +142,41 @@ class Database:
             assert cur.lastrowid is not None
             return cur.lastrowid
 
+    def create_job_if_idle(self, project_id: int, from_stage: str | None = None) -> int | None:
+        """Like create_job, but None if the project already has a queued or running job.
+
+        One statement, so two requests at the same moment cannot both find the project idle.
+        """
+        with self.tx() as c:
+            cur = c.execute(
+                "INSERT INTO jobs (project_id, status, from_stage, created_at) "
+                "SELECT ?, 'queued', ?, ? WHERE NOT EXISTS (SELECT 1 FROM jobs "
+                "WHERE project_id=? AND status IN ('queued','running'))",
+                (project_id, from_stage, time.time(), project_id),
+            )
+            return cur.lastrowid if cur.rowcount > 0 else None
+
+    def claim_job(self, job_id: int) -> bool:
+        """queued -> running. False if the job is not waiting any more (it was cancelled)."""
+        now = time.time()
+        with self.tx() as c:
+            cur = c.execute(
+                "UPDATE jobs SET status='running', attempts=attempts+1, started_at=?, heartbeat=?, "
+                "eta_end=NULL WHERE id=? AND status='queued'",  # no estimate of an earlier run
+                (now, now, job_id),
+            )
+            return cur.rowcount > 0
+
+    def requeue_job(self, job_id: int, message: str) -> bool:
+        """running -> queued, for a job that was interrupted. False if it has ended meanwhile."""
+        with self.tx() as c:
+            cur = c.execute(
+                "UPDATE jobs SET status='queued', pid=NULL, message=? "
+                "WHERE id=? AND status='running'",
+                (message, job_id),
+            )
+            return cur.rowcount > 0
+
     def get_job(self, job_id: int) -> Row | None:
         with self.tx() as c:
             row = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()

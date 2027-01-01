@@ -28,6 +28,7 @@ from localdub.core.timeline.edits import (
     apply_edits,
     load_edits,
     save_edits,
+    set_aside,
     source_hash,
     validate_timing,
 )
@@ -104,6 +105,7 @@ def build(ctx: AppContext) -> APIRouter:
             "stage": stage,
             "segments": rows,
             "edits_pending": pending,
+            "edits_set_aside": set_aside(wd),  # damaged files that were kept
             "speaker_voices": edits.speaker_voices,
             "speaker_defaults": defaults,
             "speaker_gender_estimate": load_speaker_genders(wd / "diarization.json"),
@@ -139,9 +141,9 @@ def build(ctx: AppContext) -> APIRouter:
         require_project(pid)
         return segment_view(pid)
 
-    @router.patch("/api/projects/{pid}/segments/{sid}")
-    def patch_segment(pid: int, sid: int, patch: SegmentPatch) -> dict[str, Any]:
-        project = require_project(pid)
+    def save_patch(project: dict[str, Any], sid: int, patch: SegmentPatch) -> None:
+        """Apply one change to the edits of a project (the caller holds its edits lock)."""
+        pid = int(project["id"])
         edits_path, base = require_editable(pid)
         seg = next((x for x in base if x.id == sid), None)
         if seg is None:
@@ -191,26 +193,34 @@ def build(ctx: AppContext) -> APIRouter:
             edit.end = None if end == seg.end else round(end, 3)
         edits.segments[sid] = edit
         save_edits(edits_path, edits)
+
+    @router.patch("/api/projects/{pid}/segments/{sid}")
+    def patch_segment(pid: int, sid: int, patch: SegmentPatch) -> dict[str, Any]:
+        project = require_project(pid)
+        with ctx.edits_lock(pid):
+            save_patch(project, sid, patch)
         view = segment_view(pid)
         row: dict[str, Any] = next(r for r in view["segments"] if r["id"] == sid)
         return row | {"edits_pending": view["edits_pending"]}
 
     @router.delete("/api/projects/{pid}/segments/{sid}/edit", status_code=204)
     def revert_segment(pid: int, sid: int) -> None:
-        edits_path, _ = require_editable(pid)
-        edits = load_edits(edits_path)
-        edits.segments.pop(sid, None)
-        save_edits(edits_path, edits)
+        with ctx.edits_lock(pid):
+            edits_path, _ = require_editable(pid)
+            edits = load_edits(edits_path)
+            edits.segments.pop(sid, None)
+            save_edits(edits_path, edits)
 
     @router.put("/api/projects/{pid}/speakers")
     def set_speaker_voices(pid: int, body: SpeakerVoices) -> dict[str, Any]:
-        edits_path, _ = require_editable(pid)
         bad = [v for v in body.voices.values() if v not in VOICES]
         if bad:
             raise HTTPException(422, f"Unknown voice(s): {bad}")
-        edits = load_edits(edits_path)
-        edits.speaker_voices = dict(body.voices)
-        save_edits(edits_path, edits)
+        with ctx.edits_lock(pid):
+            edits_path, _ = require_editable(pid)
+            edits = load_edits(edits_path)
+            edits.speaker_voices = dict(body.voices)
+            save_edits(edits_path, edits)
         return segment_view(pid)
 
     @router.get("/api/projects/{pid}/segments/{sid}/audio")

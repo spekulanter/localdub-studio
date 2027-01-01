@@ -27,7 +27,10 @@ def build(ctx: AppContext) -> APIRouter:
         if db.active_job(pid):
             raise HTTPException(409, "A job is already queued or running for this project")
         ctx.require_models(str(row["asr_id"]), str(row["llm_model"]))
-        job_id = jobs.submit(pid, req.from_stage if req else None)
+        with ctx.edits_lock(pid):  # an edit is either saved before the job starts or refused
+            job_id = jobs.submit_if_idle(pid, req.from_stage if req else None)
+        if job_id is None:
+            raise HTTPException(409, "A job is already queued or running for this project")
         return job_out(db.get_job(job_id)) or {}
 
     @router.get("/api/projects/{pid}/jobs")

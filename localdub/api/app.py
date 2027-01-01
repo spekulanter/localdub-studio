@@ -36,6 +36,7 @@ def create_app(settings: Settings | None = None, *, start_queue: bool = True) ->
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await asyncio.to_thread(ctx.remove_leftovers)
         if start_queue:
             await asyncio.to_thread(ctx.jobs.start)
         yield

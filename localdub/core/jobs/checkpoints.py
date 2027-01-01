@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -18,11 +19,25 @@ from pydantic import BaseModel
 _SMALL_FILE = 64 * 1024 * 1024
 
 
+def with_retries[T](fn: Callable[[], T]) -> T:
+    """Run a file operation again for about two seconds while Windows says the file is in use.
+
+    The page reads the files the worker writes, and antivirus programs open everything; Windows
+    refuses to replace or read a file somebody else holds open.
+    """
+    for pause in (0.02, 0.05, 0.1, 0.2, 0.4, 0.6, 0.8):
+        try:
+            return fn()
+        except PermissionError:
+            time.sleep(pause)
+    return fn()
+
+
 def atomic_write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    with_retries(lambda: os.replace(tmp, path))
 
 
 def atomic_write_json(path: Path, data: Any) -> None:

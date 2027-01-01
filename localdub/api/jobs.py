@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from localdub.api.db import Database
 from localdub.config import Settings
@@ -53,7 +54,7 @@ class JobManager:
             proc, job_id = self._proc, self._current
         if proc is not None and job_id is not None:
             kill_tree(proc.pid)
-            self.db.update_job(job_id, status="queued", pid=None, message="interrupted")
+            self.db.requeue_job(job_id, "interrupted")
         if self._thread:
             self._thread.join(timeout=10)
 
@@ -74,13 +75,17 @@ class JobManager:
                 )
             else:
                 log.warning("Re-queueing interrupted job %s", job["id"])
-                self.db.update_job(
-                    job["id"], status="queued", pid=None, message="resuming after restart"
-                )
+                self.db.requeue_job(job["id"], "resuming after restart")
 
     # ----- API used by routes ------------------------------------------------------------
     def submit(self, project_id: int, from_stage: str | None = None) -> int:
         job_id = self.db.create_job(project_id, from_stage)
+        self._wake.set()
+        return job_id
+
+    def submit_if_idle(self, project_id: int, from_stage: str | None = None) -> int | None:
+        """None if the project already has a job that waits or runs."""
+        job_id = self.db.create_job_if_idle(project_id, from_stage)
         self._wake.set()
         return job_id
 
@@ -136,31 +141,48 @@ class JobManager:
 
     def _run(self, job: dict[str, object]) -> None:
         job_id = int(job["id"])  # type: ignore[call-overload]
-        attempts = int(job["attempts"]) + 1  # type: ignore[call-overload]
-        self.db.update_job(
-            job_id,
-            status="running",
-            attempts=attempts,
-            started_at=time.time(),
-            heartbeat=time.time(),
-            eta_end=None,  # a resumed job must not show the old estimate
-        )
-        proc = subprocess.Popen(  # noqa: S603
-            self.worker_command(job_id),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=CREATE_NO_WINDOW,
-            start_new_session=sys.platform != "win32",  # its own process group on macOS
-        )
+        if not self.db.claim_job(job_id):
+            return  # cancelled since the queue was read
+        output = self.settings.data_dir / "logs" / f"job-{job_id}.log.err"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open("wb") as err:  # what the worker says before (or instead of) its own log
+            proc = subprocess.Popen(  # noqa: S603
+                self.worker_command(job_id),
+                stdin=subprocess.DEVNULL,
+                stdout=err,
+                stderr=err,
+                creationflags=CREATE_NO_WINDOW,
+                start_new_session=sys.platform != "win32",  # its own process group on macOS
+            )
         with self._lock:
             self._proc, self._current = proc, job_id
+        row = self.db.get_job(job_id)
+        if self._stop.is_set() or row is None or row["status"] != "running":
+            # Cancelled, or the program is closing, while there was no process to stop yet.
+            kill_tree(proc.pid)
+            self.db.requeue_job(job_id, "interrupted")
         try:
             code = proc.wait()
         finally:
             with self._lock:
                 self._proc, self._current = None, None
+        said = self._keep_output(job_id, output)
         row = self.db.get_job(job_id)
         if row and row["status"] == "running" and not self._stop.is_set():
             # Exited without reporting a result: crashed or was killed from outside.
-            self.db.finish_job(job_id, "failed", f"Worker exited unexpectedly (code {code})")
+            reason = f"Worker exited unexpectedly (code {code})"
+            self.db.finish_job(job_id, "failed", f"{reason}: {said}" if said else reason)
+
+    def _keep_output(self, job_id: int, output: Path) -> str:
+        """Move what the worker printed into the job log; returns its last line."""
+        try:
+            text = output.read_text(encoding="utf-8", errors="replace").strip()
+            if text:
+                log_path = self.settings.data_dir / "logs" / f"job-{job_id}.log"
+                with log_path.open("a", encoding="utf-8") as fh:
+                    fh.write(f"--- output of the worker process ---\n{text}\n")
+            output.unlink(missing_ok=True)
+        except OSError:
+            log.warning("Could not keep the output of job %s", job_id, exc_info=True)
+            return ""
+        return text.splitlines()[-1].strip()[:300] if text else ""
