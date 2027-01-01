@@ -235,7 +235,8 @@ class ModelManager:
                     "size_on_disk": (h.disk_bytes(e, ctx) if sizes and installed else None),
                     "update": {
                         "supported": e.check_updates,
-                        "available": bool(rec.get("update_available")),
+                        "available": bool(rec.get("update_available"))
+                        or (installed and h.outdated(e, ctx)),
                         "checked_at": rec.get("checked_at"),
                         "error": rec.get("check_error"),
                     },

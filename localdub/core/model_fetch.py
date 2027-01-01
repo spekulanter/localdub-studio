@@ -1,8 +1,8 @@
 """Download the model weights the app needs, ahead of the first job.
 
-Sources (all listed in docs/LICENSES.md): Hugging Face (faster-whisper large-v3, Supertonic 3 at
-the revision pinned by the `supertonic` package), the sherpa-onnx GitHub release (diarization,
-sha256-pinned) and the Demucs CDN (separation). Only data files are downloaded, never programs.
+Sources (all listed in docs/LICENSES.md): Hugging Face (speech recognition, the Slovak voice,
+Demucs and OpenVoice, each at a pinned revision) and the sherpa-onnx GitHub release (speaker
+detection, sha256-pinned). Only data files are downloaded, never programs.
 """
 
 from __future__ import annotations
@@ -19,23 +19,17 @@ Say = Callable[[str], None]
 
 
 def fetch_whisper(settings: Settings, say: Say) -> Path:
-    if sys.platform == "darwin":  # the MLX Whisper of the catalogue instead of faster-whisper
-        from localdub.core.modelmgr.catalog import load_catalog
-        from localdub.core.modelmgr.handlers import HANDLERS, Ctx
+    """The speech model of the settings, exactly as the models page downloads it (pinned)."""
+    from localdub.core.modelmgr.catalog import load_catalog
+    from localdub.core.modelmgr.handlers import HANDLERS, Ctx
 
-        entry = load_catalog().entry(settings.asr_id)
-        if entry is None or entry.source["type"] != "mlx-whisper":
-            raise SystemExit(f"'{settings.asr_id}' is not a speech model for this Mac")
-        say(f"Speech recognition model '{entry.title}' (about {entry.size_bytes / 1e9:.1f} GB)...")
-        HANDLERS["mlx-whisper"].download(entry, Ctx(settings), lambda *_: None)
-        path = settings.models_dir / "whisper"
-        say(f"  ready: {path}")
-        return path
-    from faster_whisper.utils import download_model
-
-    cache = settings.models_dir / "whisper"
-    say(f"Speech recognition model '{settings.asr_model}' (about 3 GB)...")
-    path = Path(download_model(settings.asr_model, cache_dir=str(cache)))
+    entry = load_catalog().entry(settings.asr_id)
+    if entry is None or entry.role != "asr":
+        raise SystemExit(f"'{settings.asr_id}' is not a speech model for this computer")
+    say(f"Speech recognition model '{entry.title}' (about {entry.size_bytes / 1e9:.1f} GB)...")
+    handler, ctx = HANDLERS[entry.source["type"]], Ctx(settings)
+    handler.download(entry, ctx, lambda *_: None)
+    path = next(iter(handler.locations(entry, ctx)), settings.models_dir)
     say(f"  ready: {path}")
     return path
 

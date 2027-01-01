@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sys
+import time
+import tomllib
 from pathlib import Path
 
 import httpx
 import pytest
 from packaging.tags import Tag
+from packaging.version import Version
 
 from localdub import extras
 from localdub.extras import ExtrasError, Wheel
@@ -335,3 +339,41 @@ def test_replacing_an_installation_that_is_in_use_fails_cleanly_and_keeps_the_ol
         extras.install(lambda *a: None, client=make_client(payload), uv=Path("uv.exe"))
     monkeypatch.undo()
     assert (folder / "old.txt").read_text(encoding="utf-8") == "old install"  # nothing was lost
+
+
+def installed_extras(folder: Path, *wheels: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / extras.COMPLETE).write_text(json.dumps({"wheels": list(wheels)}), encoding="utf-8")
+
+
+def test_old_optional_packages_are_noticed_after_a_program_update(tmp_path, monkeypatch):
+    monkeypatch.setenv(extras.EXTRAS_ENV, str(tmp_path / "ex"))
+    root = tmp_path / "program"
+    root.mkdir()
+    (root / "uv.lock").write_text(
+        '[[package]]\nname = "torch"\nversion = "2.11.0"\n'
+        '[[package]]\nname = "torch"\nversion = "2.11.0+cu128"\n'
+        '[[package]]\nname = "demucs"\nversion = "4.1.0"\n',
+        encoding="utf-8",
+    )
+    assert extras.outdated(root) == []  # not installed: nothing to update
+    installed_extras(tmp_path / "ex", "torch==2.9.1+cu128", "demucs==4.1.0", "sympy==1.0")
+    assert extras.outdated(root) == ["torch"]  # sympy is no longer needed: not a reason
+    time.sleep(0.02)
+    installed_extras(tmp_path / "ex", "torch==2.11.0+cu128", "demucs==4.1.0")
+    assert extras.outdated(root) == []
+
+
+def test_an_unreadable_marker_is_not_an_error(tmp_path, monkeypatch):
+    monkeypatch.setenv(extras.EXTRAS_ENV, str(tmp_path / "ex"))
+    (tmp_path / "ex").mkdir()
+    for text in ("", "[]", '{"wheels": 5}', "{}"):
+        (tmp_path / "ex" / extras.COMPLETE).write_text(text, encoding="utf-8")
+        assert extras.installed_versions() == {}
+
+
+def test_the_lock_has_a_pytorch_without_the_known_holes():
+    """GHSA-63cw-57p8-fm3p: a model file could run code even with weights_only (before 2.10)."""
+    lock = tomllib.loads((extras.REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    found = [Version(p["version"]) for p in lock["package"] if p["name"] == "torch"]
+    assert found and all(v >= Version("2.10.0") for v in found)

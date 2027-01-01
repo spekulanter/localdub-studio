@@ -20,7 +20,7 @@ class AsrChoice:
     name: str  # stable key used in the stage fingerprint: "large-v3", "parakeet-tdt-0.6b-v3-int8"
     repo: str | None  # Hugging Face repository (whisper)
     folder: Path | None  # model folder (parakeet)
-    revision: str | None = None  # pinned Hugging Face revision (mlx)
+    revision: str | None = None  # pinned Hugging Face revision (whisper, mlx)
 
 
 def resolve_asr(settings: Settings, asr_id: str | None = None) -> AsrChoice:
@@ -30,7 +30,9 @@ def resolve_asr(settings: Settings, asr_id: str | None = None) -> AsrChoice:
         raise UnknownModel(f"'{entry_id}' is not a known speech recognition model.")
     src = entry.source
     if src["type"] == "whisper":
-        return AsrChoice(entry.id, "whisper", str(src["name"]), str(src["repo"]), None)
+        return AsrChoice(
+            entry.id, "whisper", str(src["name"]), str(src["repo"]), None, str(src["revision"])
+        )
     if src["type"] == "mlx-whisper":
         return AsrChoice(
             entry.id, "mlx", str(src["name"]), str(src["repo"]), None, str(src["revision"])

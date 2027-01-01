@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import tarfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,6 +48,37 @@ def is_readable(path: Path) -> bool:
         return True
     except OSError:
         return False
+
+
+def local_hf_snapshot(
+    repo: str,
+    revision: str | None,
+    cache_dir: str | Path | None,
+    patterns: list[str],
+    need: Sequence[str] = (),
+) -> Path | None:
+    """The downloaded files of a Hugging Face repository, without asking the network.
+
+    `need` names the files without which a copy is incomplete. The pinned revision is preferred; a
+    copy fetched by an earlier version of the program (which took the newest one) still counts, so
+    nobody has to download gigabytes again.
+    """
+    from huggingface_hub import snapshot_download
+
+    for rev in dict.fromkeys((revision, None)):
+        try:
+            snap = Path(
+                snapshot_download(
+                    repo, revision=rev, cache_dir=str(cache_dir) if cache_dir else None,
+                    allow_patterns=patterns, local_files_only=True,
+                )
+            )  # fmt: skip
+        except Exception:  # noqa: BLE001 - not downloaded
+            log.debug("%s at %s is not here", repo, rev or "main")
+            continue
+        if all((snap / name).is_file() for name in need):
+            return snap
+    return None
 
 
 ProgressFn = Callable[[int, int], None]  # (bytes done, bytes total or 0)

@@ -2,8 +2,10 @@
 
 Installed from inside the app (see localdub/extras.py). The model weights (about 80 MB,
 safetensors) are downloaded on first use from the Hugging Face repository `adefossez/HTDemucs`
-(the `main` branch: the revision is not pinned by Demucs 4.1.0). Code is MIT-licensed
-(facebookresearch/demucs).
+at a pinned revision and checked against a SHA-256 before they are loaded. Demucs' own loader is
+not used: it takes whatever the repository holds today, and the file itself names the Python class
+that is created from it; when Hugging Face cannot be reached it silently falls back to an older
+download that is unpickled (which can run code). Code is MIT-licensed (facebookresearch/demucs).
 
 The audio is separated in blocks of a few minutes that are written straight to disk, so memory
 use does not grow with the length of the video (a 6-hour recording held whole needs >30 GB).
@@ -15,9 +17,9 @@ from __future__ import annotations
 
 import gc
 import logging
-import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -32,6 +34,35 @@ ProgressFn = Callable[[int, int], None]  # (blocks done, blocks total)
 CHUNK_S = 180.0  # seconds of audio per block given to the model
 OVERLAP_S = 5.0  # cross-fade between neighbouring blocks
 STATS_BLOCK = 1 << 20  # frames read at a time while measuring the whole file
+
+
+REPO = "adefossez/HTDemucs"
+REVISION = "cbc8a9b1a87023b7fd74e7b3412e6321c0eab003"
+WEIGHTS = "955717e8.safetensors"  # the one model the "htdemucs" bag consists of
+WEIGHTS_SHA256 = "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd"
+
+
+def fetch_weights(models_dir: Path) -> Path:
+    """The verified weights: a downloaded copy, else fetched at the pinned revision."""
+    from huggingface_hub import hf_hub_download
+
+    from localdub.core.models import ModelDownloadError, local_hf_snapshot, sha256_of
+
+    cache = models_dir / "huggingface"
+    snap = local_hf_snapshot(REPO, REVISION, cache, [WEIGHTS], [WEIGHTS])
+    if snap is not None:
+        path = snap / WEIGHTS
+    else:
+        # the small bag file too: it is what the models page looks for
+        hf_hub_download(REPO, "htdemucs.yaml", revision=REVISION, cache_dir=str(cache))
+        path = Path(hf_hub_download(REPO, WEIGHTS, revision=REVISION, cache_dir=str(cache)))
+    digest = sha256_of(path)
+    if digest != WEIGHTS_SHA256:
+        raise ModelDownloadError(
+            f"{WEIGHTS}: checksum mismatch (expected {WEIGHTS_SHA256[:12]}..., got "
+            f"{digest[:12]}...). Re-download speech removal on the AI models page."
+        )
+    return path
 
 
 class SeparationUnavailable(RuntimeError):
@@ -123,13 +154,12 @@ def separate_in_chunks(
 
 class DemucsSeparator:
     local_only = True
-    MODEL = "htdemucs"
 
     def __init__(self, models_dir: Path, device: str | None = None) -> None:
-        os.environ.setdefault("TORCH_HOME", str(models_dir / "torch"))  # unused by 4.1.0 (HF cache)
         try:
             import torch
-            from demucs.pretrained import get_model
+            from demucs.apply import BagOfModels
+            from demucs.hf import load_safetensors_model
         except ImportError as exc:
             raise SeparationUnavailable(
                 "Dialogue separation needs the optional PyTorch packages. "
@@ -138,7 +168,7 @@ class DemucsSeparator:
             ) from exc
         self._torch = torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self._model = get_model(self.MODEL)
+        self._model: Any = BagOfModels([load_safetensors_model(fetch_weights(models_dir))])
         self._model.to(self.device).eval()
         self.sample_rate = int(self._model.samplerate)
         self._sources = list(self._model.sources)

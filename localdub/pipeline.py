@@ -117,6 +117,7 @@ def default_providers(settings: Settings) -> Providers:
             download_root=settings.models_dir / "whisper",
             beam_size=settings.asr_beam_size,
             repo=choice.repo,
+            revision=choice.revision,
         )
 
     def translator() -> TranslationProvider:

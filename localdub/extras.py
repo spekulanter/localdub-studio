@@ -42,7 +42,7 @@ COMPLETE = ".complete"
 MODULES = ("torch", "demucs")
 # Used only for the size shown before a download starts (the lock has no size for the PyTorch
 # wheel); the real size is read from the server before downloading.
-SIZE_ESTIMATES = {"torch": 2_862_033_275}
+SIZE_ESTIMATES = {"torch": 2_753_189_216}
 DEFAULT_ESTIMATE = 5_000_000
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
@@ -76,6 +76,47 @@ def packages_available() -> bool:
 
     activate()
     return all(importlib.util.find_spec(m) is not None for m in MODULES)
+
+
+def installed_versions() -> dict[str, str]:
+    """{name: version} of what the app installed into the extras folder (empty: nothing)."""
+    try:
+        data = json.loads((extras_dir() / COMPLETE).read_text(encoding="utf-8"))
+        pins = (str(w).partition("==") for w in data["wheels"])
+        return {normalize(name): version for name, _, version in pins if version}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+_outdated_cache: dict[tuple[float, float], list[str]] = {}
+
+
+def outdated(root: Path = REPO_ROOT) -> list[str]:
+    """Installed optional packages whose version the lock file no longer lists.
+
+    The packages stay when the program itself is updated, so without this check a fixed PyTorch
+    would only ever reach new installations. Needs no network and does not start uv.
+    """
+    lock_path, marker = root / "uv.lock", extras_dir() / COMPLETE
+    try:
+        key = (lock_path.stat().st_mtime, marker.stat().st_mtime)
+    except OSError:
+        return []  # nothing installed by the app, or no lock to compare with
+    if key not in _outdated_cache:
+        try:
+            lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        wanted: dict[str, set[str]] = {}
+        for p in lock.get("package", []):
+            wanted.setdefault(normalize(str(p["name"])), set()).add(str(p.get("version", "")))
+        _outdated_cache.clear()
+        _outdated_cache[key] = sorted(
+            name
+            for name, version in installed_versions().items()
+            if name in wanted and version not in wanted[name]
+        )
+    return _outdated_cache[key]
 
 
 # ----- the plan: which wheels, from the lock -------------------------------------------------

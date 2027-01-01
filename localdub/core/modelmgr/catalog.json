@@ -1,5 +1,5 @@
 {
-  "catalog_version": "2026.11.02",
+  "catalog_version": "2027.01.01",
   "roles": [
     {
       "id": "asr",
@@ -182,10 +182,11 @@
         "url": "https://huggingface.co/Systran/faster-whisper-large-v3"
       },
       "measured": "Word-perfect on our test clips; about 0.06 to 0.09 times real time on an RTX 5060 laptop (a 5-minute video in 31 s).",
-      "check_updates": true,
+      "pinned": "Pinned to one revision (edaa852e) of Systran/faster-whisper-large-v3.",
       "source": {
         "type": "whisper",
         "repo": "Systran/faster-whisper-large-v3",
+        "revision": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
         "name": "large-v3"
       },
       "sk": {
@@ -198,7 +199,8 @@
           "Nemáte kartu NVIDIA: stále to funguje na procesore, ale oveľa pomalšie."
         ],
         "note": "Počas práce asi 3,9 GB pamäte grafickej karty; potom sa uvoľní.",
-        "measured": "Bezchybné na našich testovacích klipoch; asi 0,06 až 0,09-násobok reálneho času na RTX 5060 Laptop (5-minútové video za 31 s)."
+        "measured": "Bezchybné na našich testovacích klipoch; asi 0,06 až 0,09-násobok reálneho času na RTX 5060 Laptop (5-minútové video za 31 s).",
+        "pinned": "Pripnuté na jednu revíziu (edaa852e) repozitára Systran/faster-whisper-large-v3."
       },
       "platforms": [
         "win32"
@@ -228,10 +230,11 @@
         "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo"
       },
       "measured": null,
-      "check_updates": true,
+      "pinned": "Pinned to one revision (0a363e91) of dropbox-dash/faster-whisper-large-v3-turbo.",
       "source": {
         "type": "whisper",
         "repo": "dropbox-dash/faster-whisper-large-v3-turbo",
+        "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
         "name": "large-v3-turbo"
       },
       "sk": {
@@ -242,7 +245,8 @@
         ],
         "avoid_if": [
           "Vaše videá sú hlučné, majú silný prízvuk alebo hudbu pod rečou: použite large-v3."
-        ]
+        ],
+        "pinned": "Pripnuté na jednu revíziu (0a363e91) repozitára dropbox-dash/faster-whisper-large-v3-turbo."
       },
       "platforms": [
         "win32"
@@ -323,10 +327,11 @@
         "url": "https://huggingface.co/Systran/faster-whisper-small.en"
       },
       "measured": null,
-      "check_updates": true,
+      "pinned": "Pinned to one revision (d1d751a5) of Systran/faster-whisper-small.en.",
       "source": {
         "type": "whisper",
         "repo": "Systran/faster-whisper-small.en",
+        "revision": "d1d751a5f8271d482d14ca55d9e2deeebbae577f",
         "name": "small.en"
       },
       "sk": {
@@ -337,7 +342,8 @@
         ],
         "avoid_if": [
           "Chcete najlepší výsledok: veľké modely sú oveľa presnejšie."
-        ]
+        ],
+        "pinned": "Pripnuté na jednu revíziu (d1d751a5) repozitára Systran/faster-whisper-small.en."
       },
       "source_langs": [
         "en"
@@ -722,9 +728,11 @@
         "url": "https://github.com/adefossez/demucs"
       },
       "measured": "Removed all original speech from a clip with background music (no words recognised in the music stem).",
+      "pinned": "Pinned to one revision (cbc8a9b1) of adefossez/HTDemucs; the weights are also checked against a SHA-256.",
       "source": {
         "type": "demucs",
         "repo": "adefossez/HTDemucs",
+        "revision": "cbc8a9b1a87023b7fd74e7b3412e6321c0eab003",
         "files": [
           "htdemucs.yaml",
           "955717e8.safetensors"
@@ -739,7 +747,8 @@
         "avoid_if": [
           "Video je len rozprávanie: stačia obyčajné možnosti „potichu“ alebo „stlmiť“."
         ],
-        "measured": "Odstránil všetku pôvodnú reč z klipu s hudbou na pozadí (v hudobnej stope sa nerozpoznalo žiadne slovo)."
+        "measured": "Odstránil všetku pôvodnú reč z klipu s hudbou na pozadí (v hudobnej stope sa nerozpoznalo žiadne slovo).",
+        "pinned": "Pripnuté na jednu revíziu (cbc8a9b1) repozitára adefossez/HTDemucs; váhy sa overujú aj podľa SHA-256."
       }
     },
     {

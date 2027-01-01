@@ -15,6 +15,13 @@ from localdub.core.gpu import register_cuda_dlls, release_memory
 from localdub.core.timeline.models import Word
 
 log = logging.getLogger(__name__)
+WHISPER_FILES = [
+    "config.json",
+    "preprocessor_config.json",
+    "model.bin",
+    "tokenizer.json",
+    "vocabulary.*",
+]
 
 
 class FasterWhisperProvider:
@@ -27,9 +34,11 @@ class FasterWhisperProvider:
         beam_size: int = 5,
         allow_fallback: bool = True,
         repo: str | None = None,
+        revision: str | None = None,
     ) -> None:
         self.model_name = model
         self.repo = repo
+        self.revision = revision
         self.device = device
         self.compute_type = compute_type
         self.download_root = download_root
@@ -40,21 +49,17 @@ class FasterWhisperProvider:
         self.attempt_errors: list[str] = []
 
     def _local_snapshot(self, cache_dir: str | None) -> str:
-        from huggingface_hub import snapshot_download
+        from localdub.core.models import local_hf_snapshot
 
-        try:
-            return str(
-                snapshot_download(
-                    str(self.repo), cache_dir=cache_dir, local_files_only=True,
-                    allow_patterns=["config.json", "preprocessor_config.json", "model.bin",
-                                    "tokenizer.json", "vocabulary.*"],
-                )
-            )  # fmt: skip
-        except Exception as exc:  # noqa: BLE001
+        found = local_hf_snapshot(
+            str(self.repo), self.revision, cache_dir, WHISPER_FILES, ["model.bin"]
+        )
+        if found is None:
             raise FileNotFoundError(
                 f"The speech recognition model {self.repo} is not downloaded. "
                 "Download it on the AI models page."
-            ) from exc
+            )
+        return str(found)
 
     def _candidates(self) -> list[tuple[str, str]]:
         first = (self.device, self.compute_type)

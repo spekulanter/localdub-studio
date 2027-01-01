@@ -28,7 +28,7 @@ from localdub.config import Settings
 from localdub.core.media import ffmpeg_tools
 from localdub.core.media.ffmpeg import MediaError, find_tool
 from localdub.core.modelmgr.catalog import Entry
-from localdub.core.models import ensure_archive_files, ensure_model, is_readable
+from localdub.core.models import ensure_archive_files, ensure_model, is_readable, local_hf_snapshot
 from localdub.core.translation import ollama_setup
 from localdub.core.translation.ollama_provider import cached_tags, forget_tags
 from localdub.core.youtube import tools as youtube_tools
@@ -110,8 +110,9 @@ def delete_hf_repo(cache_dir: Path, repo_id: str) -> bool:
     return False
 
 
-def prune_old_revisions(cache_dir: Path, repo_id: str) -> int:
-    """After an update keep only the revision `main` points to; returns how many were removed."""
+def prune_old_revisions(cache_dir: Path, repo_id: str, keep: str | None = None) -> int:
+    """After an update keep only revision `keep` (None: the one `main` points to); returns how
+    many were removed."""
     from huggingface_hub import scan_cache_dir
     from huggingface_hub.errors import CacheNotFound
 
@@ -121,9 +122,13 @@ def prune_old_revisions(cache_dir: Path, repo_id: str) -> int:
         return 0
     for repo in info.repos:
         if repo.repo_id == repo_id and repo.repo_type == "model":
-            old = [r.commit_hash for r in repo.revisions if "main" not in r.refs]
-            keep = [r for r in repo.revisions if "main" in r.refs]
-            if old and keep:  # never prune when we cannot tell which revision is current
+            current = {
+                r.commit_hash
+                for r in repo.revisions
+                if (r.commit_hash == keep if keep else "main" in r.refs)
+            }
+            old = [r.commit_hash for r in repo.revisions if r.commit_hash not in current]
+            if old and current:  # never prune when we cannot tell which revision is current
                 info.delete_revisions(*old).execute()
                 return len(old)
     return 0
@@ -277,6 +282,10 @@ class Handler:
     def remote_revision(self, e: Entry, ctx: Ctx) -> str | None:
         return None
 
+    def outdated(self, e: Entry, ctx: Ctx) -> bool:
+        """This program wants a newer copy than the one that is installed (no network needed)."""
+        return False
+
     def note(self, e: Entry, ctx: Ctx) -> str | None:
         """Where the files really are, when that is not a folder we own."""
         return None
@@ -298,20 +307,17 @@ class WhisperHandler(Handler):
     def _patterns(self, e: Entry) -> list[str]:
         return list(self.PATTERNS)
 
-    def _snapshot(self, e: Entry, ctx: Ctx) -> Path | None:
-        from huggingface_hub import snapshot_download
+    def _needed(self, e: Entry) -> list[str]:
+        return [self.WEIGHTS]
 
-        try:
-            found: str = snapshot_download(
-                e.source["repo"],
-                revision=e.source.get("revision"),
-                cache_dir=str(self._cache(ctx)),
-                allow_patterns=self._patterns(e),
-                local_files_only=True,
-            )
-        except Exception:  # noqa: BLE001 - not downloaded (or incomplete)
-            return None
-        return Path(found)
+    def _snapshot(self, e: Entry, ctx: Ctx) -> Path | None:
+        return local_hf_snapshot(
+            e.source["repo"],
+            e.source.get("revision"),
+            self._cache(ctx),
+            self._patterns(e),
+            self._needed(e),
+        )
 
     def installed(self, e: Entry, ctx: Ctx) -> bool:
         snap = self._snapshot(e, ctx)
@@ -335,7 +341,11 @@ class WhisperHandler(Handler):
 
     def update(self, e: Entry, ctx: Ctx, progress: Progress) -> None:
         self.download(e, ctx, progress)
-        prune_old_revisions(self._cache(ctx), e.source["repo"])
+        prune_old_revisions(self._cache(ctx), e.source["repo"], e.source.get("revision"))
+
+    def outdated(self, e: Entry, ctx: Ctx) -> bool:
+        pinned, local = e.source.get("revision"), self.local_revision(e, ctx)
+        return bool(pinned and local and local != pinned)
 
     def delete(self, e: Entry, ctx: Ctx) -> None:
         delete_hf_repo(self._cache(ctx), e.source["repo"])
@@ -364,6 +374,9 @@ class MlxWhisperHandler(WhisperHandler):
     """Whisper converted for Apple's MLX (Apple Silicon), pinned to one repository revision."""
 
     def _patterns(self, e: Entry) -> list[str]:
+        return list(e.source["files"])
+
+    def _needed(self, e: Entry) -> list[str]:
         return list(e.source["files"])
 
     def installed(self, e: Entry, ctx: Ctx) -> bool:
@@ -544,12 +557,9 @@ class DiarizationHandler(Handler):
 
 class DemucsHandler(Handler):
     def installed(self, e: Entry, ctx: Ctx) -> bool:
-        from huggingface_hub import try_to_load_from_cache
-
-        return all(
-            isinstance(try_to_load_from_cache(e.source["repo"], f, cache_dir=ctx.hf_cache), str)
-            for f in e.source["files"]
-        )
+        files = list(e.source["files"])
+        snap = local_hf_snapshot(e.source["repo"], e.source["revision"], ctx.hf_cache, files, files)
+        return snap is not None and all(is_readable(snap / f) for f in files)
 
     def download(self, e: Entry, ctx: Ctx, progress: Progress) -> None:
         with_polling(
@@ -657,6 +667,9 @@ class PackagesHandler(Handler):
 
     def download(self, e: Entry, ctx: Ctx, progress: Progress) -> None:
         extras.install(progress)
+
+    def outdated(self, e: Entry, ctx: Ctx) -> bool:
+        return bool(extras.outdated())
 
     def locations(self, e: Entry, ctx: Ctx) -> list[Path]:
         d = extras.extras_dir()
