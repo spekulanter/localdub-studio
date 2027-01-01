@@ -3,7 +3,9 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
-## [Unreleased]
+## [0.7.4] - 2027-01-02
+
+Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.
 
 ### Added
 - **How much Claude or ChatGPT thinks** can also be set on the new-dub page, right below the translator. It is the same
