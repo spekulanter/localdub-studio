@@ -110,6 +110,8 @@ class FasterWhisperProvider:
             segments, info = model.transcribe(
                 audio.mean(axis=1),
                 language=language,
+                # To detect it, 30 s of speech are enough if it is clear; else up to two minutes.
+                language_detection_segments=4,
                 beam_size=self.beam_size,
                 vad_filter=True,
                 word_timestamps=True,

@@ -60,7 +60,7 @@ export interface Settings {
   num_speakers: number | null;
 }
 
-const knows = (c: { source_langs: string[] | null }, lang: string) =>
+export const knows = (c: { source_langs: string[] | null }, lang: string) =>
   c.source_langs === null || (lang !== "auto" && c.source_langs.includes(lang));
 
 /** From which language into Slovak. Only for a new dub: the language of an existing one is fixed. */

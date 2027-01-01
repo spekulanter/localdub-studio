@@ -54,7 +54,19 @@ describe("the defaults of a new dub", () => {
 
   it("ignores remembered values that no longer exist", () => {
     const s = initialSettings(options, { voice: "X9", source_lang: "xx", asr_id: "gone", original_audio: "loud" as never });
-    expect([s.voice, s.source_lang, s.asr_id, s.original_audio]).toEqual(["M1", "en", "whisper-large-v3", "duck"]);
+    expect([s.voice, s.source_lang, s.asr_id, s.original_audio]).toEqual(["M1", "auto", "whisper-large-v3", "duck"]);
+  });
+
+  it("detects the language by default, also for those whose form had stored English by itself", () => {
+    expect(initialSettings(options, {}).source_lang).toBe("auto");
+    expect(initialSettings(options, { source_lang: "en", voice: "F2" })).toMatchObject({ source_lang: "auto", voice: "F2" });
+    expect(initialSettings(options, { source_lang: "de" }).source_lang).toBe("de"); // that was a choice
+    expect(initialSettings(options, { source_lang: "en", detects: true }).source_lang).toBe("en"); // and so is this
+  });
+
+  it("starts with English when the recognition model in use must be told the language", () => {
+    expect(initialSettings({ ...options, default_asr: "whisper-small-en" }, {})).toMatchObject({ source_lang: "en", asr_id: "whisper-small-en" });
+    expect(initialSettings(options, { asr_id: "whisper-small-en" })).toMatchObject({ source_lang: "en", asr_id: "whisper-small-en" });
   });
 
   it("falls back to the default speech model when the remembered one does not know the language", () => {

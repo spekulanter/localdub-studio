@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { isCloud, useAccounts } from "../lib/accounts";
 import { blend, shape } from "../lib/wave";
 import { CloudNote } from "./CloudModels";
-import { LanguagePair, OptionFields, type Settings } from "./OptionFields";
+import { knows, LanguagePair, OptionFields, type Settings } from "./OptionFields";
 import { Wave } from "./Wave";
 import { YoutubeSource } from "./YoutubeSource";
 
@@ -101,7 +101,10 @@ const HERO = shape(96, 11);
 const ACCEPT = ".mp4,.m4v,.mov,.mkv,video/mp4";
 const SAVED = "localdub.newdub";
 /** What is remembered between visits. The statement about the right to imitate voices is ticked from the start and stays as the user left it. */
-type Remembered = Pick<Settings, "source_lang" | "voice" | "llm_model" | "asr_id" | "original_audio" | "keep_original_track" | "diarize" | "clone_voice" | "clone_consent" | "num_speakers">;
+type Remembered = Pick<Settings, "source_lang" | "voice" | "llm_model" | "asr_id" | "original_audio" | "keep_original_track" | "diarize" | "clone_voice" | "clone_consent" | "num_speakers"> & {
+  /** Written since the language is detected by default. Before, the form stored English for everybody who opened it. */
+  detects?: boolean;
+};
 
 function loadRemembered(): Partial<Remembered> {
   try {
@@ -115,9 +118,13 @@ function loadRemembered(): Partial<Remembered> {
 /** Defaults for a first-time user (a male voice; speech removal when its packages are there), then what the user chose last time. */
 export function initialSettings(options: Options, saved: Partial<Remembered> = loadRemembered()): Settings {
   const voice = saved.voice && options.voices.includes(saved.voice) ? saved.voice : options.voices.includes("M1") ? "M1" : options.default_voice;
-  const lang = saved.source_lang && saved.source_lang in options.source_languages ? saved.source_lang : "en";
   const asrKnown = (options.asr_choices ?? []).find((c) => c.id === saved.asr_id);
-  const asr_id = asrKnown && (asrKnown.source_langs === null || (lang !== "auto" && asrKnown.source_langs.includes(lang))) ? asrKnown.id : options.default_asr;
+  const asr = asrKnown ?? (options.asr_choices ?? []).find((c) => c.id === options.default_asr);
+  const chosen = saved.source_lang === "en" && saved.detects !== true ? undefined : saved.source_lang;
+  // Detected by default, unless the recognition model in use must be told the language.
+  const usual = "auto" in options.source_languages && (!asr || knows(asr, "auto")) ? "auto" : "en";
+  const lang = chosen && chosen in options.source_languages ? chosen : usual;
+  const asr_id = asrKnown && knows(asrKnown, lang) ? asrKnown.id : options.default_asr;
   const audio = saved.original_audio;
   return {
     source_lang: lang,
@@ -144,7 +151,7 @@ export function NewProject({ options, health, onCreated, modelsMissing = false, 
   useEffect(() => {
     const { source_lang, voice, llm_model, asr_id, original_audio, keep_original_track, diarize, clone_voice, clone_consent, num_speakers } = settings;
     try {
-      localStorage.setItem(SAVED, JSON.stringify({ source_lang, voice, llm_model, asr_id, original_audio, keep_original_track, diarize, clone_voice, clone_consent, num_speakers }));
+      localStorage.setItem(SAVED, JSON.stringify({ detects: true, source_lang, voice, llm_model, asr_id, original_audio, keep_original_track, diarize, clone_voice, clone_consent, num_speakers }));
     } catch {
       /* private window or blocked storage: the form still works, it just forgets */
     }

@@ -3,6 +3,23 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
+## [0.7.3] - 2027-01-01
+
+Also brings everything from the pre-release 0.7.2. Your projects, edits, settings and downloaded models stay. The Mac version
+is still experimental.
+
+### Changed
+- **The language of the video is detected by itself** in a new dub; before, English was set. The language you choose is
+  remembered as before. With a recognition model that must be told the language, English stays set.
+
+### Added (0.7.2)
+- **How much Claude and ChatGPT think** can be chosen next to their model on the AI models page, if you turned these accounts
+  on in the app settings. It is medium until you change it.
+
+### Fixed (0.7.2)
+- **A YouTube link that is refused for the moment** is tried again by itself, up to four times, and yt-dlp is updated before
+  the last try. What to do about a lasting refusal is explained in Slovak, with the sign-in of your own browser right below.
+
 ## [0.7.2] - 2027-01-01
 
 LocalDub no longer gives up when YouTube refuses a link for a moment, and you choose how much Claude and ChatGPT think.
