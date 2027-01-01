@@ -3,12 +3,16 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
-## [Unreleased]
+## [0.7.2] - 2027-01-01
+
+LocalDub no longer gives up when YouTube refuses a link for a moment, and you choose how much Claude and ChatGPT think.
+Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.
 
 ### Added
-- **How much Claude and ChatGPT think** can be chosen next to their model on the AI models page, for each account. It is
-  medium until you change it. Before, LocalDub sent no level, so the programs used the one set for your other work. The choice
-  counts for whole translations and for the suggestions in the editor.
+- **How much Claude and ChatGPT think** can be chosen next to their model on the AI models page, for each account, if you
+  turned the accounts on in the app settings. It is medium until you change it. Before, LocalDub sent no level, so the
+  programs used the one set for your other work. The choice counts for whole translations and for the suggestions in the
+  editor.
 
 ### Fixed
 - **A YouTube link that is refused for the moment** ("Sign in to confirm you're not a bot", error 403, a lost connection) is
