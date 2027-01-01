@@ -3,6 +3,43 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
+## [0.6.0] - 2027-01-01
+
+A security and repair release after a full audit ([docs/AUDIT-2027-01.md](docs/AUDIT-2027-01.md)), with one new feature.
+
+### Added
+- **Translate with your own Claude or ChatGPT subscription (optional).** Sign in on the AI models page; LocalDub opens
+  the sign-in of the official program (Claude Code or Codex), which has to be installed, and never sees your password.
+  Then pick a Claude or GPT model instead of a local one. Only the text of the dialogue is sent, never the video or its
+  sound. The local model stays the default. When the limit of the plan is reached, finished lines are kept and the dub
+  continues from there later. With such a model Ollama is not needed.
+- **Wording suggestions in the editor.** *Suggest better* and *Suggest shorter* offer up to three versions of a line from the
+  same account. Nothing changes until you save.
+
+### Security
+- The server answers only its own window. Before, a web page open in your browser could read or delete projects.
+- The optional packages move to PyTorch 2.11.0, which fixes a serious hole in loading model files. If you have them
+  installed, the AI models page shows *Update available* (about 3 GB).
+- All models come from fixed revisions, Demucs is checked against a SHA-256, and an update is checked again right before it
+  is started. Models you already have stay valid.
+
+### Fixed
+- A dub cancelled just as it started no longer runs on.
+- Two quick edits no longer overwrite each other, and a damaged file of edits is kept instead of replaced by an empty one.
+- A double click no longer starts two dubs; a finished dub no longer goes back into the queue when the program closes.
+- An upload that is too large is refused at once, not after it was stored.
+- A dub that fails at its very start now leaves a log.
+- With the optional packages installed, a page no longer fails now and then with "Internal Server Error" while it loads.
+- After an update the window no longer shows the old page.
+- A model chosen "for new dubs" is now also taken over by the new-dub form.
+
+### Changed
+- **A new dark theme**, in the style of our YouTube Downloader: blue-black glass cards, fine lines, one warm colour for what
+  is live and blue for links and facts.
+- While the program loads, the sidebar no longer claims for a moment that Ollama is missing.
+- Updated FastAPI, Starlette, Uvicorn, Pydantic, httpx, huggingface-hub, ONNX Runtime, sherpa-onnx, CTranslate2 and cuDNN;
+  Vite, Vitest and Tailwind for the window.
+
 ## [0.5.12] - 2026-11-20
 
 ### Added

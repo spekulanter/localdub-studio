@@ -31,6 +31,8 @@ Mac-specific code paths are unit-tested from any system by monkeypatching `sys.p
 - Never download executables silently. Model weights download only from documented sources
   (Hugging Face, Ollama registry) at pinned revisions; record them in docs/LICENSES.md.
 - No paid/cloud APIs by default. Any cloud provider must be opt-in and marked `local_only = False`.
+  Claude Code and Codex (`core/translation/cli/`) run without tools and get only the dialogue text; never read, store or log
+  their credentials, and never let a test call the real programs (`tests/cloud/stand_in.py` plays them).
 - Load one large GPU model at a time; call `close()` after each stage.
 - New engines go behind the provider interfaces in `core/*/base.py`.
 - Experimental features (voice conversion, separation) must not be described as production-ready

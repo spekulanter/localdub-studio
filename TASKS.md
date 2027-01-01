@@ -55,3 +55,10 @@ Legend: [x] done and verified · [~] implemented, not yet verified on real data 
 - [x] YouTube import: link tab, tools installed on request (SHA-256), download as the first pipeline stage; tested with a real CC video end to end and in real Edge (`npm run e2e:youtube`)
 - [x] UI redesign ("dubbing booth": paper/ink light theme, console dark theme, signal accent, Fraunces + IBM Plex, meter-style progress, new shell); checked on screenshots in light and dark in real Edge
 - [x] Release 0.2.0 prepared: CHANGELOG-driven release notes (the build fails if the section is missing), upgrade-from-0.1.x tests, uninstall removes the YouTube tools
+
+## 0.6.0 — Audit and accounts
+- [x] Full audit with fixes: docs/AUDIT-2027-01.md
+- [x] Translation and wording suggestions through the user's Claude Code or Codex (opt-in); a whole 40 s dub through Claude, `verify` PASS
+- [ ] Run the new CI workflows (needs a push) and the installer build
+- [ ] Decide whether public builds show the accounts (`cloud_accounts`); see docs/LICENSES.md
+- [ ] A long video through Claude or ChatGPT; somebody judges the Slovak

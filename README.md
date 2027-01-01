@@ -2,7 +2,8 @@
 
 Local-first English → Slovak video dubbing for Windows (and, experimentally, Apple Silicon Macs). Speech recognition (faster-whisper; on a Mac Whisper through Apple MLX),
 translation (Ollama) and Slovak speech (Supertonic 3) all run on your computer; no media is
-uploaded anywhere and no paid API is used. Plan: [PLAN.md](PLAN.md), status: [TASKS.md](TASKS.md),
+uploaded anywhere and no paid API is used. If you want, your own Claude or ChatGPT subscription can translate
+instead: then the text of the dialogue (never the video or its sound) is sent to Anthropic or OpenAI. Plan: [PLAN.md](PLAN.md), status: [TASKS.md](TASKS.md),
 measured quality and limits: [docs/QUALITY.md](docs/QUALITY.md), licences: [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Requirements (native Windows)
@@ -10,6 +11,8 @@ measured quality and limits: [docs/QUALITY.md](docs/QUALITY.md), licences: [docs
 - [uv](https://docs.astral.sh/uv/) and FFmpeg (full build) on `PATH`
 - [Ollama](https://ollama.com) with a translation model: `ollama pull translategemma:4b`
 - Node.js 20+ (only to build the web UI)
+- Optional, instead of Ollama: [Claude Code](https://code.claude.com/docs/en/setup) or
+  [Codex](https://developers.openai.com/codex/cli), signed in with your own subscription
 
 ## Install (Windows)
 See [docs/INSTALL.md](docs/INSTALL.md): run the setup wizard, then start *LocalDub Studio* from the Start menu (it opens in its own window).
@@ -39,6 +42,12 @@ affected steps re-run). Below the preview a timeline shows the waveform and the 
 retime it, drag its edges to resize, or click it to jump there; the lane underneath shows where the Slovak speech
 really lands. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
+## Claude or ChatGPT instead of the local translation
+On the *AI models* page press *Use my Claude or ChatGPT account*, sign in (the window of Claude Code or Codex opens) and
+choose a model for new dubs. The editor can then also suggest a better or a shorter wording for a line. The use counts
+towards the limits of your plan, and the terms of Anthropic or OpenAI apply to you. What is sent and how the programs are
+closed off: [SECURITY.md](SECURITY.md). `LOCALDUB_CLOUD_ACCOUNTS=false` removes the feature.
+
 ## Command line
 ```powershell
 uv run localdub-m0 run "samples/clip.mp4" --original-audio mute --drop-original-track
@@ -51,7 +60,7 @@ uv run pytest -q; uv run ruff check .; uv run mypy localdub
 cd frontend; npm test; npm run build
 npm run dev                     # UI on :5173, proxies /api to the server on :8765
 ```
-The server listens on `127.0.0.1` only. Agents working from WSL: see [AGENTS.md](AGENTS.md).
+The server listens on `127.0.0.1` only and answers only its own window ([SECURITY.md](SECURITY.md)). Agents working from WSL: see [AGENTS.md](AGENTS.md).
 
 ## Licence
 The LocalDub Studio code is MIT-licensed ([LICENSE](LICENSE)). The AI models it downloads have their

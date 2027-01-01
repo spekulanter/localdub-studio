@@ -26,11 +26,11 @@ LocalDub Studio incorporates the following third-party components. This document
 | Component | Role | Version / Revision | License | License Link | Runs Locally |
 |---|---|---|---|---|---|
 | faster-whisper | Whisper inference on CTranslate2 (ASR) | 1.2.1 | MIT | [PyPI](https://pypi.org/project/faster-whisper/1.2.1/) | Yes |
-| CTranslate2 | Efficient inference engine | 4.8.4 | MIT | [PyPI](https://pypi.org/project/ctranslate2/4.8.4/) | Yes |
+| CTranslate2 | Efficient inference engine | 4.9.5 | MIT | [PyPI](https://pypi.org/project/ctranslate2/4.9.5/) | Yes |
 | OpenAI Whisper large-v3 weights | Original Whisper model weights | large-v3 | Apache-2.0 | [HuggingFace](https://huggingface.co/openai/whisper-large-v3) | Yes (downloaded) |
-| Systran/faster-whisper-large-v3 | CTranslate2-converted Whisper weights | large-v3 | MIT | [HuggingFace](https://huggingface.co/Systran/faster-whisper-large-v3) | Yes (downloaded) |
-| Systran/faster-whisper-small.en | Small English-only Whisper (optional) | main | MIT | [HuggingFace](https://huggingface.co/Systran/faster-whisper-small.en) | Yes (downloaded on request) |
-| dropbox-dash/faster-whisper-large-v3-turbo | Whisper large-v3 turbo (optional; formerly mobiuslabsgmbh/…) | main | MIT | [HuggingFace](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo) | Yes (downloaded on request) |
+| Systran/faster-whisper-large-v3 | CTranslate2-converted Whisper weights | pinned @ `edaa852ec7e145841d8ffdb056a99866b5f0a478` | MIT | [HuggingFace](https://huggingface.co/Systran/faster-whisper-large-v3) | Yes (downloaded) |
+| Systran/faster-whisper-small.en | Small English-only Whisper (optional) | pinned @ `d1d751a5f8271d482d14ca55d9e2deeebbae577f` | MIT | [HuggingFace](https://huggingface.co/Systran/faster-whisper-small.en) | Yes (downloaded on request) |
+| dropbox-dash/faster-whisper-large-v3-turbo | Whisper large-v3 turbo (optional; formerly mobiuslabsgmbh/…) | pinned @ `0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf` | MIT | [HuggingFace](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo) | Yes (downloaded on request) |
 | **NVIDIA Parakeet TDT 0.6B v3** (sherpa-onnx int8 build) | Experimental speech recognition (optional) | SHA-256 5793d0fd…b16bf | **CC BY 4.0** — attribution: "parakeet-tdt-0.6b-v3 by NVIDIA, converted to ONNX by the k2-fsa/sherpa-onnx project" | [GitHub release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) | Yes (downloaded on request, checksum-verified) |
 | Silero VAD | Voice activity detection (bundled in faster-whisper) | bundled | MIT | [GitHub](https://github.com/snakers4/silero-vad) | Yes |
 
@@ -43,7 +43,7 @@ LocalDub Studio incorporates the following third-party components. This document
 | mlx-community/whisper-large-v3-mlx | Whisper large-v3 converted for MLX | pinned @ `49e6aa286ad60c14352c404340ded53710378a11` | MIT (the repository declares `license:mit`; the weights are OpenAI's Whisper) | [HuggingFace](https://huggingface.co/mlx-community/whisper-large-v3-mlx) | Yes (downloaded on request) |
 | mlx-community/whisper-large-v3-turbo | Whisper large-v3 turbo converted for MLX | pinned @ `a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb` | MIT (OpenAI Whisper; the repository itself states no licence) | [HuggingFace](https://huggingface.co/mlx-community/whisper-large-v3-turbo) | Yes (downloaded on request) |
 | PyObjC (`pyobjc-*`) | Lets pywebview use the system web view | 13.0 | MIT | [PyPI](https://pypi.org/project/pyobjc-core/) | Yes |
-| PyTorch (macOS build) | Pulled in by mlx-whisper; also used by Demucs | 2.9.1 | BSD-style | [pytorch.org](https://pytorch.org/) | Yes |
+| PyTorch (macOS build) | Pulled in by mlx-whisper; also used by Demucs | 2.11.0 | BSD-style | [pytorch.org](https://pytorch.org/) | Yes |
 
 ### Speech Synthesis (TTS)
 
@@ -84,6 +84,21 @@ The following uses are **prohibited** under the OpenRAIL-M license for the Super
 | TranslateGemma | Translation model (served via Ollama) | 4b / 12b / 27b | **Gemma Terms of Use** | [ai.google.dev/gemma/terms](https://ai.google.dev/gemma/terms) | Yes (downloaded) |
 | Qwen3 8B | LLM for translation post-processing (served via Ollama) | `qwen3:8b` | Apache-2.0 | [Ollama](https://ollama.com/library/qwen3:8b) | Yes (downloaded) |
 
+#### Claude Code and Codex (optional, not local, not distributed)
+
+Translation can go through the user's own Claude or ChatGPT subscription. LocalDub neither contains nor downloads
+these programs; the user installs them from their makers and accepts their terms.
+
+| Program | Maker | Terms | What is sent |
+|---|---|---|---|
+| Claude Code | Anthropic | Anthropic's terms for the user's plan; proprietary | the text of the dialogue |
+| Codex | OpenAI | OpenAI's terms for the user's plan; the command-line program is Apache-2.0 | the text of the dialogue |
+
+> **Before a public release:** Anthropic does not allow third-party developers to offer Claude.ai sign-in or to route
+> requests through the plans of their users; signing in to one's own unmodified Claude Code is allowed. LocalDub only
+> starts that program, but whether a public build should show the feature is the publisher's decision
+> (`cloud_accounts` in `localdub/config.py`).
+
 #### TranslateGemma — Available Tags (ollama.com/library/translategemma)
 
 | Tag | Size |
@@ -116,18 +131,18 @@ The following uses are **prohibited** under the OpenRAIL-M license for the Super
 
 | Component | Role | Version | License | License Link | Runs Locally |
 |---|---|---|---|---|---|
-| ONNX Runtime | Model inference runtime | 1.31.1 | MIT | [PyPI](https://pypi.org/project/onnxruntime/1.31.1/) | Yes |
+| ONNX Runtime | Model inference runtime | 1.32.0 | MIT | [PyPI](https://pypi.org/project/onnxruntime/1.32.0/) | Yes |
 | nvidia-cublas-cu12 | CUDA BLAS (GPU math) | 12.9.2.10 | **NVIDIA Proprietary EULA** | [NVIDIA EULA](https://docs.nvidia.com/cuda/eula/index.html) | Yes |
-| nvidia-cudnn-cu12 | CUDA DNN (deep neural nets) | 9.27.0.42 | **NVIDIA Proprietary EULA** | [NVIDIA EULA](https://docs.nvidia.com/cuda/eula/index.html) | Yes |
+| nvidia-cudnn-cu12 | CUDA DNN (deep neural nets) | 9.29.0.40 | **NVIDIA Proprietary EULA** | [NVIDIA EULA](https://docs.nvidia.com/cuda/eula/index.html) | Yes |
 | FFmpeg | Audio/video processing (full build, gyan.dev) | 9.0.1 | **GPL v3** | [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) | Yes |
 | Rubber Band Library | Time-stretching (transitive via FFmpeg) | (FFmpeg build) | **GPL v2+** | [GitHub](https://github.com/breakfastquay/rubberband) | Yes |
 | **FFmpeg for macOS** (static arm64 build by Martin Riedl) | Audio/video processing; downloaded by the user inside the app, **not shipped in the disk image** | 9.0.2, `ffmpeg.zip` SHA-256 `c8ed4c4e…92d924`, `ffprobe.zip` SHA-256 `fcbe8395…7ea6` | **GPL v3** (`--enable-gpl --enable-version3`; no `--enable-nonfree`, checked in the binary) | [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de) | Yes |
 | numpy | Numerical computing | ≥2.0, <2.6 | BSD-3-Clause (composite) | [PyPI](https://pypi.org/project/numpy/) | Yes |
 | soundfile | Audio I/O (wraps libsndfile) | 0.14.0 | BSD-3-Clause | [PyPI](https://pypi.org/project/soundfile/) | Yes |
 | libsndfile | Audio file I/O (native lib) | (system/bundled) | **LGPL-2.1** | [GitHub](https://github.com/libsndfile/libsndfile) | Yes |
-| httpx | HTTP client | 0.28.1 | BSD-3-Clause | [GitHub](https://github.com/encode/httpx) | Yes |
-| pydantic | Data validation | 2.14.1 | MIT | [PyPI](https://pypi.org/project/pydantic/2.14.1/) | Yes |
-| pydantic-settings | Settings management | 2.16.2 | MIT | [PyPI](https://pypi.org/project/pydantic-settings/2.16.2/) | Yes |
+| httpx | HTTP client | 0.29.0 | BSD-3-Clause | [GitHub](https://github.com/encode/httpx) | Yes |
+| pydantic | Data validation | 2.14.4 | MIT | [PyPI](https://pypi.org/project/pydantic/2.14.4/) | Yes |
+| pydantic-settings | Settings management | 2.16.4 | MIT | [PyPI](https://pypi.org/project/pydantic-settings/2.16.4/) | Yes |
 | huggingface_hub | Model download / Hub access | ≥0.30, <3 | Apache-2.0 | [PyPI](https://pypi.org/project/huggingface-hub/) | Yes |
 
 #### NVIDIA EULA — Redistribution Notes
@@ -171,7 +186,7 @@ The following uses are **prohibited** under the OpenRAIL-M license for the Super
 ## Speaker diarization (optional, M2)
 | Component | Source | Licence | Status |
 |---|---|---|---|
-| sherpa-onnx 2.0.1 (inference library) | PyPI, k2-fsa | Apache-2.0 (PyPI metadata) | verified from package metadata |
+| sherpa-onnx 2.0.4 (inference library) | PyPI, k2-fsa | Apache-2.0 (PyPI metadata) | verified from package metadata |
 | pyannote segmentation 3.0, ONNX conversion | Hugging Face `csukuangfj/sherpa-onnx-pyannote-segmentation-3-0` @ `9403a690` (`model.onnx`, sha256 `220ad67c…1079`) | MIT, Copyright 2022 CNRS (LICENSE file in that repository) | verified |
 | 3D-Speaker ERes2Net-base speaker embedding, ONNX | Hugging Face `csukuangfj/speaker-embedding-models` @ `0743f301` (sha256 `1a331345…5e4b`; upstream replaced this file on 2026-11-19, the pin keeps the original) | The 3D-Speaker toolkit is Apache-2.0; **no source states the licence of these weights explicitly** | **UNVERIFIED**: check the ModelScope card before redistributing |
 
@@ -185,8 +200,8 @@ measured on the samples in docs/QUALITY.md.
 | Component | Source | Licence | Status |
 |---|---|---|---|
 | Demucs 4.1.0 (code) | PyPI, facebookresearch/demucs | MIT (PyPI metadata) | verified from package metadata |
-| `htdemucs` weights (about 80 MB, safetensors) | Hugging Face `adefossez/HTDemucs`, `main` branch, fetched by `demucs.pretrained` (revision **not pinned**, no checksum check by us) | MIT per the Demucs repository; **the weights' licence on that model card was not checked** | UNVERIFIED |
-| PyTorch 2.9.1 + CUDA 12.8 | download.pytorch.org/whl/cu128 | BSD-3-Clause-style (PyTorch) | NVIDIA CUDA runtime libraries inside the wheels are under NVIDIA's licence; check before redistributing an installer |
+| `htdemucs` weights (about 80 MB, safetensors) | Hugging Face `adefossez/HTDemucs` @ `cbc8a9b1a87023b7fd74e7b3412e6321c0eab003`, one safetensors file, refused unless its SHA-256 matches | MIT per the Demucs repository; **the weights' licence on that model card was not checked** | UNVERIFIED |
+| PyTorch 2.11.0 + CUDA 12.8 | download.pytorch.org/whl/cu128 | BSD-3-Clause-style (PyTorch) | NVIDIA CUDA runtime libraries inside the wheels are under NVIDIA's licence; check before redistributing an installer |
 
 Installed only on request from inside the app (`localdub/extras.py`: wheels and SHA-256 come from `uv.lock`, about 2.9 GB; from a source checkout `uv sync --extra experimental` does the same). Weights go to the Hugging Face cache (`~/.cache/huggingface`).
 
@@ -222,7 +237,7 @@ the form says so, and the feature is meant for videos the user may download and 
 |---|---|---|
 | Fraunces (variable) via `@fontsource-variable/fraunces` | 5.3.0 | SIL Open Font License 1.1 |
 | IBM Plex Sans / IBM Plex Mono via `@fontsource/ibm-plex-*` | 5.3.0 | SIL Open Font License 1.1 |
-| Lucide icons via `lucide-react` | 1.65.0 | ISC |
+| Lucide icons via `lucide-react` | 1.98.0 | ISC |
 
 The font files (Latin and Latin Extended subsets, so Slovak diacritics work) are part of the built UI; the
 app never loads fonts from the internet. React, Tailwind CSS and the other front-end tools are MIT.
