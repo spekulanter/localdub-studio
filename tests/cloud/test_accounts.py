@@ -25,12 +25,15 @@ SIGNED_IN: dict[str, Any] = {
         {"value": "default", "displayName": "Default", "resolvedModel": "claude-opus-9"},
         {"value": "opus", "displayName": "Opus 9", "resolvedModel": "claude-opus-9"},
         {"value": "old", "displayName": "Opus 1", "resolvedModel": "x", "overflow": True},
-        {"value": "haiku", "displayName": "Haiku 9", "resolvedModel": "claude-haiku-9"}]},
+        {"value": "haiku", "displayName": "Haiku 9", "resolvedModel": "claude-haiku-9",
+         "supportedEffortLevels": ["low", "medium", "high"]}]},
     "get_settings": {"applied": {"model": "claude-opus-9"}},
     "get_usage": {"rate_limits": {"five_hour": {"utilization": 22,
                                                 "resets_at": "2027-01-01T12:00:00Z"}}},
     "account/read": {"account": {"type": "chatgpt", "planType": "plus", "email": "x@example.com"}},
-    "model/list": {"data": [{"model": "gpt-9", "displayName": "GPT-9", "isDefault": True},
+    "model/list": {"data": [{"model": "gpt-9", "displayName": "GPT-9", "isDefault": True,
+                             "supportedReasoningEfforts": [
+                                 {"reasoningEffort": e} for e in ("medium", "high", "ultra")]},
                             {"model": "gpt-h", "displayName": "Hidden", "hidden": True}]},
     "account/rateLimits/read": {"rateLimits": {"primary": {
         "usedPercent": 10, "windowDurationMins": 300, "resetsAt": 1798800000}}},
@@ -61,12 +64,36 @@ def test_both_accounts_with_their_models(client: TestClient) -> None:
     claude, gpt = data["accounts"]
     assert (claude["signed_in"], claude["plan"], claude["pays_per_use"]) == (True, "max", False)
     assert claude["models"] == [
-        {"id": "@claude/opus", "name": "Claude Opus 9", "default": True},
-        {"id": "@claude/haiku", "name": "Claude Haiku 9", "default": False},
+        {"id": "@claude/opus", "name": "Claude Opus 9", "default": True, "efforts": []},
+        {"id": "@claude/haiku", "name": "Claude Haiku 9", "default": False,
+         "efforts": ["low", "medium", "high"]},
+    ]  # fmt: skip
+    assert gpt["models"] == [  # "ultra" is for long work on code and is not offered
+        {"id": "@gpt/gpt-9", "name": "GPT-9", "default": True, "efforts": ["medium", "high"]}
     ]
-    assert gpt["models"] == [{"id": "@gpt/gpt-9", "name": "GPT-9", "default": True}]
+    assert claude["effort"] == gpt["effort"] == "medium"
     assert data["selected"] is None
     assert "example.com" not in json.dumps(data)  # nobody's address is passed on
+
+
+def test_the_level_of_thinking_is_kept_for_each_account(
+    client: TestClient, settings: Settings
+) -> None:
+    def efforts() -> list[str]:
+        return [a["effort"] for a in client.get("/api/accounts").json()["accounts"]]
+
+    assert client.put("/api/accounts/gpt/effort", json={"effort": "high"}).json() == {
+        "effort": "high"
+    }
+    assert efforts() == ["medium", "high"]  # at once, although the rest is remembered
+    client.put("/api/accounts/claude/effort", json={"effort": "low"})
+    client.put("/api/settings", json={"max_upload_mb": 9000})  # leaves it alone
+    assert efforts() == ["low", "high"]
+    assert client.put("/api/accounts/gpt/effort", json={"effort": "--x"}).status_code == 422
+    assert client.put("/api/accounts/other/effort", json={"effort": "low"}).status_code == 404
+    fresh = settings.model_copy(update={"cloud_effort": {}})
+    create_app(fresh, start_queue=False)  # the next start
+    assert fresh.cloud_effort == {"claude": "low", "gpt": "high"}
 
 
 def test_limits_come_separately(client: TestClient) -> None:
@@ -191,7 +218,10 @@ def test_the_worker_follows_the_switch_in_the_app(
     from localdub.core import usersettings
 
     settings.cloud_accounts = not on
-    usersettings.save(settings.data_dir / usersettings.FILE_NAME, {"cloud_accounts": on})
+    usersettings.save(
+        settings.data_dir / usersettings.FILE_NAME,
+        {"cloud_accounts": on, "cloud_effort": {"claude": "high"}},
+    )
     db = Database(settings.data_dir / "localdub.sqlite")
     pid = db.create_project(
         name="a", original_name="a.mp4", input_rel="input/a.mp4", duration=12.0,
@@ -205,12 +235,15 @@ def test_the_worker_follows_the_switch_in_the_app(
 
     def look(base: Settings, project: dict[str, object]) -> Settings:
         seen.append(base.cloud_accounts)
+        assert base.cloud_effort == {"claude": "high"}
         raise Stop
 
     monkeypatch.setattr(worker, "project_settings", look)
     monkeypatch.setattr(worker, "_watch", lambda *a: None)
     with pytest.raises(Stop):
-        worker.run_job(settings.data_dir, int(job["id"] if isinstance(job, dict) else job), 1, settings)
+        worker.run_job(
+            settings.data_dir, int(job["id"] if isinstance(job, dict) else job), 1, settings
+        )
     assert seen == [on]
 
 
@@ -269,12 +302,14 @@ def test_a_suggestion_changes_nothing(client: TestClient, stage: Stage, translat
     url = f"/api/projects/{translated}/segments"
     client.patch(f"{url}/1", json={"translated_text": "Upravená veta"})
     before = client.get(url).json()
+    client.put("/api/accounts/claude/effort", json={"effort": "low"})
     stage.plan(**SIGNED_IN, steps=[{"options": ["Iná veta.", "Veta."]}])
     body = {"model": "@claude/opus", "text": "Rozpísaná veta", "kind": "better"}
     r = client.post(f"{url}/2/suggest", json=body)
     assert r.status_code == 200 and r.json() == {"options": ["Iná veta.", "Veta."]}
     assert client.get(url).json() == before
     sent = stage.requests()[-1]
+    assert sent["args"][sent["args"].index("--effort") + 1] == "low"
     assert sent["body"]["line"]["translation"] == "Rozpísaná veta"
     assert sent["body"]["context_before"][0]["translation"] == "Upravená veta"
     assert "from German to Slovak" in sent["args"][sent["args"].index("--system-prompt") + 1]

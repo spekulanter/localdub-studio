@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     # Offer translation through the user's own Claude Code and Codex (their subscription). Off until
     # the user switches it on in the app settings (user-settings.json, which wins over this).
     cloud_accounts: bool = False
+    # How much their models think ("claude" or "gpt": low ... max); medium where nothing is chosen.
+    cloud_effort: dict[str, str] = Field(default_factory=dict)
     translation_context_before: int = 2
     translation_context_after: int = 1
     # Slovak speech rate used to derive a per-segment character budget.

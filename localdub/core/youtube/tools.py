@@ -79,6 +79,12 @@ def find_ytdlp() -> Path | None:
     return _candidate("yt-dlp", YTDLP_FILE)
 
 
+def is_managed() -> bool:
+    """yt-dlp is the one LocalDub installed, not the user's own from the PATH."""
+    found = find_ytdlp()
+    return found is not None and found.parent == tools_dir()
+
+
 def find_deno() -> Path | None:
     return _candidate("deno", DENO_FILE)
 

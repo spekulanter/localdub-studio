@@ -111,9 +111,9 @@ def _watch(db: Database, job_id: int, parent_pid: int) -> None:
 
 def run_job(data_dir: Path, job_id: int, parent_pid: int, base: Settings | None = None) -> int:
     base = base or Settings()
-    stored = usersettings.load(data_dir / usersettings.FILE_NAME)  # the switch in the app
+    stored = usersettings.load(data_dir / usersettings.FILE_NAME)  # what was set in the app
     base = base.model_copy(
-        update={"cloud_accounts": stored.get("cloud_accounts", base.cloud_accounts)}
+        update={k: stored[k] for k in ("cloud_accounts", "cloud_effort") if k in stored}
     )
     db = Database(data_dir / "localdub.sqlite")
     job = db.get_job(job_id)

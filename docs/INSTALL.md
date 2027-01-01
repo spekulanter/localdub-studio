@@ -54,10 +54,11 @@ small programs, yt-dlp and Deno (about 70 MB, from their official GitHub pages, 
 publishers' SHA-256, installed into `%LOCALAPPDATA%\LocalDub Studio\youtube-tools`). After that you paste a
 link, press *Check link* (it shows the title, channel, length and thumbnail), choose a quality (default: up
 to 1080p) and start. Downloading is the first step of the job, so it has progress, can be cancelled and is
-resumed after a crash. For age-restricted or members-only videos you can let yt-dlp read the sign-in of your
-own Edge, Chrome or Firefox (*Age-restricted or members-only video?*). If downloads suddenly stop working,
-*Update yt-dlp* in the same form usually fixes it. Only YouTube https links are accepted; playlists and live
-streams are not.
+resumed after a crash. When YouTube refuses only for the moment, LocalDub tries again by itself (up to four
+times) and updates yt-dlp before the last try. If that does not help, or for age-restricted and members-only
+videos, you can let yt-dlp read the sign-in of your own Edge, Chrome or Firefox; the choice appears below the
+refusal. *Update yt-dlp* is under *The link does not work?*. Only YouTube https links are accepted; playlists
+and live streams are not.
 
 ## Where things are
 The program (with its own Python) is in the install folder, which is read-only for normal users.

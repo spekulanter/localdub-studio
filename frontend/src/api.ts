@@ -72,8 +72,13 @@ export interface Account {
   plan: string | null;
   /** signed in with an API key: every request costs money */
   pays_per_use: boolean;
-  models: { id: string; name: string; default: boolean }[];
+  /** how much its models think before they answer */
+  effort: Effort;
+  /** `efforts`: the levels this model has; empty when the program did not say */
+  models: { id: string; name: string; default: boolean; efforts: Effort[] }[];
 }
+
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface AccountsResponse {
   enabled: boolean;
@@ -289,10 +294,20 @@ export interface YoutubeChoice {
   info: YoutubeInfo;
 }
 
+/** Why YouTube gave nothing, in parts: the advice is translated, `raw` is yt-dlp's own text. */
+export interface YoutubeProblem {
+  code: string;
+  advice: string;
+  raw: string;
+  /** The same request may well succeed in a moment. */
+  temporary: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public youtube?: YoutubeProblem,
   ) {
     super(message);
   }
@@ -302,14 +317,16 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     let detail = res.statusText;
+    let youtube: YoutubeProblem | undefined;
     try {
-      const body = (await res.json()) as { detail?: unknown };
+      const body = (await res.json()) as { detail?: unknown } & Partial<YoutubeProblem>;
       if (typeof body.detail === "string") detail = body.detail;
       else if (body.detail !== undefined) detail = JSON.stringify(body.detail);
+      if (body.code && body.advice) youtube = { code: body.code, advice: body.advice, raw: body.raw ?? "", temporary: body.temporary === true };
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, detail, youtube);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
@@ -348,8 +365,9 @@ export const api = {
   addOllamaModel: (tag: string) => request<{ id: string }>("/api/models/custom-ollama", json("POST", { tag })),
   openModelsFolder: (id?: string) => request<{ opened: string }>("/api/models/open-folder", json("POST", id ? { id } : {})),
   youtubeStatus: () => request<YoutubeStatus>("/api/youtube/status"),
-  youtubeInfo: (url: string, cookies_browser: string) =>
-    request<YoutubeInfo>("/api/youtube/info", json("POST", { url, cookies_browser })),
+  /** One try. `refresh` lets yt-dlp update itself first, if LocalDub installed it and no dub uses it. */
+  youtubeInfo: (url: string, cookies_browser: string, refresh = false) =>
+    request<YoutubeInfo>("/api/youtube/info", json("POST", refresh ? { url, cookies_browser, refresh } : { url, cookies_browser })),
   updateYtdlp: () => request<{ message: string }>("/api/youtube/update", json("POST")),
   createFromYoutube: (body: Record<string, unknown>) =>
     request<Project>("/api/projects/from-youtube", json("POST", body)),
@@ -383,6 +401,7 @@ export const api = {
   account: (key: string) => request<Account>(`/api/accounts/${encodeURIComponent(key)}?refresh=true`),
   accountSignIn: (key: string) => request<{ opened: boolean }>(`/api/accounts/${encodeURIComponent(key)}/sign-in`, json("POST", {})),
   accountLimits: (key: string) => request<{ limits: PlanLimit[] }>(`/api/accounts/${encodeURIComponent(key)}/limits`),
+  setAccountEffort: (key: string, effort: Effort) => request<{ effort: Effort }>(`/api/accounts/${key}/effort`, json("PUT", { effort })),
   selectAccountModel: (model: string | null) => request<{ selected: string | null }>("/api/accounts/selected", json("PUT", { model })),
   suggest: (projectId: number, id: number, body: { model: string; text: string; kind: "better" | "shorter" }) =>
     request<{ options: string[] }>(`/api/projects/${projectId}/segments/${id}/suggest`, json("POST", body)),

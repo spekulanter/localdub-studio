@@ -9,12 +9,15 @@ import { NewProject } from "./NewProject";
 
 const claude: Account = {
   key: "claude", title: "Claude", program: "Claude Code", install_url: "https://example.org/claude",
-  installed: true, signed_in: true, plan: "max", pays_per_use: false,
-  models: [{ id: "@claude/opus", name: "Claude Opus 9", default: true }, { id: "@claude/haiku", name: "Claude Haiku 9", default: false }],
+  installed: true, signed_in: true, plan: "max", pays_per_use: false, effort: "medium",
+  models: [
+    { id: "@claude/opus", name: "Claude Opus 9", default: true, efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "@claude/haiku", name: "Claude Haiku 9", default: false, efforts: ["low"] },
+  ],
 };
 const gpt: Account = {
   key: "gpt", title: "ChatGPT", program: "Codex", install_url: "https://example.org/codex",
-  installed: false, signed_in: false, plan: null, pays_per_use: false, models: [],
+  installed: false, signed_in: false, plan: null, pays_per_use: false, effort: "medium", models: [],
 };
 const both = (over: Partial<Account> = {}): AccountsResponse => ({ enabled: true, accounts: [{ ...claude, ...over }, gpt], selected: null });
 
@@ -85,6 +88,24 @@ describe("the accounts on the AI models page", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Back to the local model" }));
     await waitFor(() => expect(within(card).queryByText("In use for new dubs")).toBeNull());
     expect(onChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers the levels of thinking the chosen model has, medium at first, and remembers another one", async () => {
+    answers["PUT /api/accounts/claude/effort"] = (b) => b;
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Use my Claude or ChatGPT account" }));
+    const card = await screen.findByTestId("account-claude");
+    const level = within(card).getByLabelText("How much Claude thinks") as HTMLSelectElement;
+    expect(level.value).toBe("medium");
+    expect(level.options).toHaveLength(5);
+    expect(within(card).queryByText(/Higher levels take longer/)).toBeNull();
+    fireEvent.change(level, { target: { value: "high" } });
+    expect(await within(card).findByText(/Higher levels take longer and use more of your plan/)).toBeTruthy();
+    expect(level.value).toBe("high");
+    expect(asked("PUT /api/accounts/claude/effort")[0]?.body).toEqual({ effort: "high" });
+    fireEvent.change(within(card).getByLabelText("Claude model"), { target: { value: "@claude/haiku" } });
+    expect(Array.from(level.options).map((o) => o.text)).toEqual(["Thinking: low"]); // all this one has
+    expect(level.value).toBe("low");
   });
 
   it("notices by itself that the sign-in is finished", async () => {

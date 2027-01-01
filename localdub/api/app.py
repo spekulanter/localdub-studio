@@ -28,6 +28,7 @@ from localdub.api.security import SecurityMiddleware
 from localdub.config import Settings
 from localdub.core import updates
 from localdub.core.translation.cli.base import terminate_active
+from localdub.core.youtube.ytdlp import YoutubeError
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +57,7 @@ def create_app(settings: Settings | None = None, *, start_queue: bool = True) ->
         openapi_url=None,
     )
     app.add_middleware(SecurityMiddleware, settings=ctx.settings)
+    app.add_exception_handler(YoutubeError, projects.youtube_error)
     # what the window, the command line and the tests reach into
     app.state.ctx = ctx
     app.state.db, app.state.jobs, app.state.settings = ctx.db, ctx.jobs, ctx.settings

@@ -131,6 +131,15 @@ def test_network_problems_are_explained(managed):
         tools.install(lambda *a: None, client=httpx.Client(transport=httpx.MockTransport(boom)))
 
 
+def test_only_the_ytdlp_in_the_managed_folder_counts_as_ours(managed, monkeypatch, tmp_path):
+    other = tmp_path / "elsewhere" / tools.YTDLP_FILE
+    monkeypatch.setattr(tools.shutil, "which", lambda name: str(other))
+    assert tools.is_managed() is False
+    tools.tools_dir().mkdir(parents=True, exist_ok=True)
+    (tools.tools_dir() / tools.YTDLP_FILE).write_bytes(b"x")
+    assert tools.is_managed() is True
+
+
 def test_the_managed_folder_wins_over_path(managed, monkeypatch):
     managed.mkdir()
     (managed / tools.YTDLP_FILE).write_bytes(b"x")

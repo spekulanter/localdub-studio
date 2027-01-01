@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -14,6 +14,10 @@ from localdub.core.translation.cli import CliError, split_id
 
 class Selected(BaseModel):
     model: str | None
+
+
+class Effort(BaseModel):
+    effort: Literal["low", "medium", "high", "xhigh", "max"]
 
 
 def build(ctx: AppContext) -> APIRouter:
@@ -57,6 +61,16 @@ def build(ctx: AppContext) -> APIRouter:
                 raise HTTPException(409, problem)
         ctx.mgr.state.set_selected("translation", body.model)
         return {"selected": picked()}
+
+    @router.put("/api/accounts/{key}/effort")
+    def set_effort(key: str, body: Effort) -> dict[str, Any]:
+        """How much the models of this account think; also for dubs that start later."""
+        try:
+            accounts.helper(key)
+        except CliError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        ctx.change_user_settings({"cloud_effort": {**ctx.settings.cloud_effort, key: body.effort}})
+        return {"effort": body.effort}
 
     @router.get("/api/accounts/{key}/limits")
     async def limits(key: str) -> dict[str, Any]:

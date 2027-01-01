@@ -77,6 +77,7 @@ def codex():
         say({"id": m["id"], "result": result})
         if method == "turn/start":
             say({"id": 99, "method": "item/tool/call", "params": {}})  # must be refused
+            note(turn=m["params"])
             step = answer(m["params"]["input"][0]["text"])
             if isinstance(step, dict):
                 item = {"type": "agentMessage", "text": json.dumps(step, ensure_ascii=False)}

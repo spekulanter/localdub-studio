@@ -34,6 +34,9 @@ interface Props {
 
 type T = ReturnType<typeof useT>;
 
+/** "[download] What to do: the program's own words": what to do has a translation. */
+export const readableError = (error: string, t: T) => error.replace(/^(\[\w+\] )?([^:]+)(?=: )/, (_, stage: string | undefined, advice: string) => (stage ?? "") + t(advice));
+
 /** "about 25 min left": rounded, because it is a guess (to the minute below 20 min, then 5 min). */
 export function remainingText(seconds: number, t: T): string {
   if (seconds <= 0) return t("taking a little longer than estimated");
@@ -106,7 +109,9 @@ export function ProgressPanel({ job, onCancel, onRetry, busy, hasDownload = fals
   const reached = (pct / 100) * BARS;
   const rest = job.status === "running" ? "var(--orig)" : "var(--line-strong)";
   const steps = STEPS.map((s) => ({ ...s, stages: s.stages.filter((x) => order.includes(x) && !skip.includes(x)) })).filter((s) => s.stages.length > 0);
-  const message = job.message.replace(/^(\d+)\/(\d+)$/, (_, a: string, b: string) => t("{a} of {b}", { a, b }));
+  const message = t(job.message)
+    .replace(/^(\d+)\/(\d+)$/, (_, a: string, b: string) => t("{a} of {b}", { a, b }))
+    .replace(/^YouTube refused for the moment\. Trying again \((\d+)\/(\d+)\)$/, (_, i: string, n: string) => t("YouTube refused for the moment. Trying again ({i} of {n})…", { i, n }));
 
   return (
     <section className="panel flex flex-col gap-6 !p-[30px] !pb-[26px]" aria-label={t("Job progress")}>
@@ -162,7 +167,7 @@ export function ProgressPanel({ job, onCancel, onRetry, busy, hasDownload = fals
 
       {job.status === "failed" && (
         <div className="space-y-3" role="alert">
-          <p className="alert alert-bad">{job.error ?? t("The job failed.")}</p>
+          <p className="alert alert-bad">{job.error ? readableError(job.error, t) : t("The job failed.")}</p>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => void copy(job.error ?? "")} className="mini">
               {t("Copy error")}

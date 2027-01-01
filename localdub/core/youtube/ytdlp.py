@@ -12,7 +12,8 @@ import logging
 import subprocess
 import sys
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -51,9 +52,11 @@ OnProgress = Callable[[float | None, str | None, str | None], None]
 class YoutubeError(RuntimeError):
     """A link or download problem with a message meant for the user."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, advice: str = "", raw: str = "") -> None:
         super().__init__(message)
         self.code = code
+        self.advice = advice or message  # what to do, without yt-dlp's own text
+        self.raw = raw  # yt-dlp's own text
 
 
 @dataclass(frozen=True)
@@ -163,45 +166,84 @@ def parse_progress(line: str) -> tuple[float | None, str | None, str | None] | N
     return percent, text(fields[1]), text(fields[2])
 
 
+def error_line(detail: str) -> str:
+    """The line that says why yt-dlp gave up; the warnings before it are about other things."""
+    lines = [ln.strip() for ln in detail.splitlines() if ln.strip()]
+    errors = [ln for ln in lines if ln.startswith("ERROR:")]
+    return (errors or lines or ["unknown error"])[-1]
+
+
 def classify_error(detail: str) -> str:
-    low = detail.lower()
-    if "po token" in low or "proof of origin" in low:
+    code = _classify(error_line(detail))
+    if code == "unknown":  # without its helpers yt-dlp finds little, and only a warning says why
+        cause = _classify(detail)
+        if cause in ("missing_ffmpeg", "missing_js_runtime"):
+            return cause
+    return code
+
+
+def _classify(text: str) -> str:
+    low = text.lower()
+
+    def has(*words: str) -> bool:
+        return any(w in low for w in words)
+
+    if has("not a bot", "http error 429", "too many requests", "page needs to be reloaded"):
+        return "bot_check"
+    if has("po token", "proof of origin"):
         return "po_token"
-    if "age-restricted" in low or "age restricted" in low or "confirm your age" in low:
+    if has("age-restricted", "age restricted", "confirm your age"):
         return "age_restricted"
-    if "not a bot" in low or "sign in" in low or "login required" in low:
+    if has("sign in", "login required", "members-only", "private video"):
         return "login_required"
-    if "members-only" in low or "private video" in low:
-        return "login_required"
-    if "cookie" in low:
+    if has("cookie", "dpapi"):  # Windows lets no other program read what Chrome and Edge keep
         return "cookies_required"
-    if "403" in low or "forbidden" in low:
+    if has("http error 403", "forbidden"):
         return "forbidden"
-    if "ffmpeg" in low and ("not found" in low or "not installed" in low):
+    if has("ffmpeg") and has("not found", "not installed"):
         return "missing_ffmpeg"
-    if (
-        "javascript runtime" in low
-        or "no supported javascript" in low
-        or ("deno" in low and "not found" in low)
-    ):
+    if has("javascript runtime", "no supported javascript") or (has("deno") and has("not found")):
         return "missing_js_runtime"
-    if "unsupported url" in low or "invalid url" in low:
+    if has("unsupported url", "invalid url", "no suitable extractor"):
         return "unsupported"
-    if "video unavailable" in low or "is unavailable" in low or "is not available" in low:
+    if has("video unavailable", "is unavailable", "is not available"):
         return "unavailable"
+    if has(*_NETWORK):
+        return "network"
     return "unknown"
 
 
-_FRIENDLY = {
+_NETWORK = (
+    "timed out", "getaddrinfo", "failed to resolve", "network is unreachable", "unable to connect",
+    "connection reset", "connection aborted", "connection refused", "connection broken",
+    "remote end closed", "incompleteread", "winerror 10054", "winerror 10060",
+    "http error 500", "http error 502", "http error 503", "http error 504",
+)  # fmt: skip
+
+# The same request may well succeed in a moment.
+TEMPORARY = frozenset({"forbidden", "bot_check", "network", "timeout"})
+# An outdated yt-dlp is the usual reason when these do not go away.
+_MAYBE_OUTDATED = frozenset({"forbidden", "bot_check"})
+# Seconds before every further attempt.
+INFO_PAUSES_S = (1.0, 3.0, 6.0)
+DOWNLOAD_PAUSES_S = (2.0, 6.0, 15.0)
+
+# What to do about it. The window translates these sentences (frontend/src/i18n/sk.ts), so they
+# contain no colon: what follows a colon is yt-dlp's own text.
+ADVICE = {
+    "bot_check": "YouTube refuses for the moment because it checks for robots. "
+    "Try again later, or use the sign-in of your browser",
     "po_token": "YouTube asks for a PO token, which this app does not generate. "
     "Try again later or update yt-dlp",
     "age_restricted": "This video is age-restricted. "
-    "Choose a browser where you are signed in under 'Use cookies from'",
-    "login_required": "YouTube wants a signed-in session for this video. "
-    "Choose a browser under 'Use cookies from'",
-    "cookies_required": "The browser cookies could not be used. "
-    "Close the browser or pick another one",
-    "forbidden": "YouTube refused the request (403). Updating yt-dlp usually fixes it",
+    "Use the sign-in of a browser in which you are signed in to YouTube",
+    "login_required": "This video needs a sign-in. "
+    "Use the sign-in of a browser in which you are signed in to YouTube",
+    "cookies_required": "The sign-in of the browser could not be used. "
+    "Close that browser or pick another one (Firefox works most often)",
+    "forbidden": "YouTube refused the request (403), also when asked again. "
+    "Try again later, or use the sign-in of your browser",
+    "network": "The connection to YouTube failed. Check your internet connection and try again",
     "missing_ffmpeg": "FFmpeg was not found",
     "missing_js_runtime": "The JavaScript runtime (Deno) is missing. "
     "Install the YouTube tools again",
@@ -213,8 +255,50 @@ _FRIENDLY = {
 
 def friendly_error(detail: str) -> YoutubeError:
     code = classify_error(detail)
-    last = next((ln.strip() for ln in reversed(detail.splitlines()) if ln.strip()), "unknown error")
-    return YoutubeError(code, f"{_FRIENDLY[code]}: {last[:400]}")
+    raw = error_line(detail)[:400]
+    return YoutubeError(code, f"{ADVICE[code]}: {raw}", advice=ADVICE[code], raw=raw)
+
+
+def patiently[T](
+    attempt: Callable[[], T],
+    pauses: Sequence[float],
+    *,
+    waiting: Callable[[int, int], None] = lambda number, of: None,
+    refresh: Callable[[], None] = lambda: None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> T:
+    """Try again after a refusal that may pass. Nothing is circumvented: it is the same request.
+
+    `waiting` hears which attempt comes next; `refresh` runs before the last one if yt-dlp may be
+    too old.
+    """
+    for number, pause in enumerate(pauses, start=2):
+        try:
+            return attempt()
+        except YoutubeError as exc:
+            if exc.code not in TEMPORARY:
+                raise
+            log.warning("%s; trying again in %.0f s", exc, pause)
+            waiting(number, len(pauses) + 1)
+            sleep(pause)
+            if number == len(pauses) + 1 and exc.code in _MAYBE_OUTDATED:
+                refresh()
+    return attempt()
+
+
+def refresh_ytdlp(say: Callable[[str], None] = lambda text: None) -> None:
+    """Let yt-dlp update itself, if it is the one LocalDub installed. A failure changes nothing."""
+    if not tools.is_managed():
+        return
+    say("Updating yt-dlp...")
+    try:
+        log.info("yt-dlp: %s", tools.update_ytdlp())
+    except (tools.ToolsError, OSError, subprocess.SubprocessError) as exc:
+        log.warning("yt-dlp was not updated: %s", exc)
+
+
+def fetch_info_patiently(url: str, cookies_browser: str = "none") -> VideoInfo:
+    return patiently(lambda: fetch_info(url, cookies_browser), INFO_PAUSES_S, refresh=refresh_ytdlp)
 
 
 def fetch_info(url: str, cookies_browser: str = "none", timeout: float = 90.0) -> VideoInfo:
@@ -266,11 +350,37 @@ def download(
     on_progress: OnProgress,
     *,
     launcher: list[str] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> Path:
-    """Download the video to `dest` (an .mp4 path). Blocking; returns the finished file."""
+    """Download the video to `dest` (an .mp4 path). Blocking; returns the finished file.
+
+    Every attempt asks YouTube for new addresses; yt-dlp goes on with the part it already has.
+    """
     url = validate_youtube_url(url)
     validate_options(quality, cookies_browser)
     dest.parent.mkdir(parents=True, exist_ok=True)
+    return patiently(
+        lambda: _download_once(
+            url, dest, quality, cookies_browser, ffmpeg_dir, on_progress, launcher
+        ),
+        DOWNLOAD_PAUSES_S,
+        waiting=lambda number, of: on_progress(
+            None, None, f"YouTube refused for the moment. Trying again ({number}/{of})"
+        ),
+        refresh=lambda: refresh_ytdlp(lambda text: on_progress(None, None, text)),
+        sleep=sleep,
+    )
+
+
+def _download_once(
+    url: str,
+    dest: Path,
+    quality: str,
+    cookies_browser: str,
+    ffmpeg_dir: Path | None,
+    on_progress: OnProgress,
+    launcher: list[str] | None,
+) -> Path:
     args = build_download_args(url, dest, quality, cookies_browser, ffmpeg_dir)
     cmd = [*launcher, *args] if launcher else _command(*args)
     on_progress(None, None, "Starting yt-dlp...")

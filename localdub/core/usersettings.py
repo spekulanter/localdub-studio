@@ -7,6 +7,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from localdub.core.translation.cli.base import EFFORTS
+
 log = logging.getLogger(__name__)
 
 FILE_NAME = "user-settings.json"  # in the data folder
@@ -18,6 +20,13 @@ def valid_upload_mb(value: object) -> bool:
     if not isinstance(value, int) or isinstance(value, bool):
         return False
     return MIN_UPLOAD_MB <= value <= MAX_UPLOAD_MB
+
+
+def valid_efforts(value: object) -> bool:
+    """Level of thinking by account, e.g. {"claude": "high"}."""
+    return isinstance(value, dict) and all(
+        k in ("claude", "gpt") and v in EFFORTS for k, v in value.items()
+    )
 
 
 def load(path: Path) -> dict[str, Any]:
@@ -36,6 +45,8 @@ def load(path: Path) -> dict[str, Any]:
         out["max_upload_mb"] = raw["max_upload_mb"]
     if isinstance(raw.get("cloud_accounts"), bool):
         out["cloud_accounts"] = raw["cloud_accounts"]
+    if valid_efforts(raw.get("cloud_effort")):
+        out["cloud_effort"] = raw["cloud_effort"]
     return out
 
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type AccountsResponse } from "../api";
+import { api, type AccountsResponse, type Effort } from "../api";
 
 /** A translation model of the user's Claude or ChatGPT account: "@claude/opus", "@gpt/gpt-6". */
 export const isCloud = (model: string | null | undefined): boolean => Boolean(model?.startsWith("@"));
@@ -12,6 +12,22 @@ export function cloudOwner(model: string): { title: string; company: string } {
 export function cloudName(model: string, known: AccountsResponse | null): string {
   const found = known?.accounts.flatMap((a) => a.models).find((m) => m.id === model);
   return found?.name ?? `${cloudOwner(model).title} (${model.slice(model.indexOf("/") + 1)})`;
+}
+
+/** How much a model thinks before it answers, from the quickest. */
+export const EFFORTS: { id: Effort; name: string }[] = [
+  { id: "low", name: "Thinking: low" },
+  { id: "medium", name: "Thinking: medium" },
+  { id: "high", name: "Thinking: high" },
+  { id: "xhigh", name: "Thinking: very high" },
+  { id: "max", name: "Thinking: highest" },
+];
+
+/** The level itself or the next lower one the model has, as the server does it. */
+export function nearestEffort(wanted: Effort, offered: Effort[]): Effort {
+  const order = EFFORTS.map((e) => e.id);
+  const known = order.filter((e) => offered.includes(e));
+  return known.filter((e) => order.indexOf(e) <= order.indexOf(wanted)).at(-1) ?? known[0] ?? wanted;
 }
 
 const USED = "localdub.accounts";

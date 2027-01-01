@@ -3,6 +3,21 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
+## [Unreleased]
+
+### Added
+- **How much Claude and ChatGPT think** can be chosen next to their model on the AI models page, for each account. It is
+  medium until you change it. Before, LocalDub sent no level, so the programs used the one set for your other work. The choice
+  counts for whole translations and for the suggestions in the editor.
+
+### Fixed
+- **A YouTube link that is refused for the moment** ("Sign in to confirm you're not a bot", error 403, a lost connection) is
+  tried again by itself, up to four times, as in our YouTube Downloader. Before the last try yt-dlp is updated, if LocalDub
+  installed it. The same holds for the download itself.
+- A link that was just checked is not asked about a second time when the dub starts.
+- Refusals are explained in Slovak, and the sign-in of your own browser is offered right below. What yt-dlp answered is
+  folded away.
+
 ## [0.7.1] - 2027-01-01
 
 The first normal release after 0.5.12. It brings everything from the pre-releases 0.6.0 and 0.7.0 (details in the

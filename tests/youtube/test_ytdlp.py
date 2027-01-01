@@ -94,7 +94,14 @@ def test_progress_lines_are_parsed():
 @pytest.mark.parametrize(
     ("text", "code"),
     [
-        ("Sign in to confirm you're not a bot", "login_required"),
+        ("Sign in to confirm you're not a bot", "bot_check"),
+        ("ERROR: Sign in to confirm you're not a bot. Use --cookies", "bot_check"),
+        ("HTTP Error 429: Too Many Requests", "bot_check"),
+        ("ERROR: Private video. Sign in if you've been granted access", "login_required"),
+        ("ERROR: could not copy Chrome cookie database", "cookies_required"),
+        ("ERROR: Failed to decrypt with DPAPI. See https://github.com/x", "cookies_required"),
+        ("ERROR: Unable to download API page: getaddrinfo failed", "network"),
+        ("ERROR: Unable to download webpage: HTTP Error 503", "network"),
         ("ERROR: This video may be inappropriate. Sign in to confirm your age", "age_restricted"),
         ("PO Token required", "po_token"),
         ("HTTP Error 403: Forbidden", "forbidden"),
@@ -110,6 +117,73 @@ def test_errors_are_classified_into_advice(text, code):
     assert ytdlp.classify_error(text) == code
     err = ytdlp.friendly_error("noise\n" + text + "\n")
     assert err.code == code and text.split("\n")[0][:20] in str(err)
+
+
+def test_a_warning_about_something_else_does_not_hide_the_reason():
+    noise = "WARNING: [youtube] abc: a PO Token may be needed\nWARNING: cookies are old\n"
+    assert ytdlp.classify_error(noise + "ERROR: HTTP Error 403: Forbidden") == "forbidden"
+    err = ytdlp.friendly_error(noise + "ERROR: Video unavailable")
+    assert err.code == "unavailable" and err.raw == "ERROR: Video unavailable"
+    # ... but a missing helper is only ever mentioned in a warning
+    missing = "WARNING: No supported JavaScript runtime could be found\nERROR: odd failure"
+    assert ytdlp.classify_error(missing) == "missing_js_runtime"
+
+
+def test_every_advice_has_a_slovak_text_and_no_colon():
+    sk = (Path(__file__).parents[2] / "frontend/src/i18n/sk.ts").read_text(encoding="utf-8")
+    for advice in ytdlp.ADVICE.values():
+        assert ":" not in advice and f'"{advice}": "' in sk
+
+
+def _patient(tmp_path, monkeypatch, mode, managed=True):
+    """Download with the stand-in; returns (error or None, pauses, messages, updates, starts)."""
+    monkeypatch.setenv("FAKE_YTDLP_MODE", mode)
+    pauses, messages, updates = [], [], []
+    monkeypatch.setattr(ytdlp.tools, "is_managed", lambda: managed)
+    monkeypatch.setattr(ytdlp.tools, "update_ytdlp", lambda: updates.append(1) or "Updated")
+    dest = tmp_path / "source.mp4"
+    error = None
+    try:
+        ytdlp.download(
+            "https://youtu.be/abc", dest, "auto", "none", None,
+            lambda p, s, m: messages.append(m), launcher=[sys.executable, str(FAKE)],
+            sleep=pauses.append,
+        )  # fmt: skip
+    except YoutubeError as exc:
+        error = exc
+    return error, pauses, [m for m in messages if m], updates, (tmp_path / "starts.txt").read_text()
+
+
+def test_a_passing_refusal_is_tried_again_until_it_works(tmp_path, monkeypatch):
+    error, pauses, messages, updates, starts = _patient(tmp_path, monkeypatch, "busy_twice")
+    assert error is None and (tmp_path / "source.mp4").is_file()
+    assert pauses == [2.0, 6.0] and starts == "3" and updates == []
+    assert "YouTube refused for the moment. Trying again (2/4)" in messages
+
+
+@pytest.mark.parametrize(("mode", "code"), [("busy", "bot_check"), ("refused", "forbidden")])
+def test_a_lasting_refusal_updates_ytdlp_once_and_then_says_why(tmp_path, monkeypatch, mode, code):
+    error, pauses, messages, updates, starts = _patient(tmp_path, monkeypatch, mode)
+    assert error is not None and error.code == code
+    assert pauses == [2.0, 6.0, 15.0] and starts == "4" and updates == [1]
+    assert "Updating yt-dlp..." in messages
+
+
+def test_the_users_own_ytdlp_is_not_updated_without_asking(tmp_path, monkeypatch):
+    error, _, _, updates, _ = _patient(tmp_path, monkeypatch, "busy", managed=False)
+    assert error is not None and updates == []
+
+
+def test_what_will_not_pass_is_not_tried_again(tmp_path):
+    asked = []
+
+    def attempt():
+        asked.append(1)
+        raise YoutubeError("age_restricted", "no")
+
+    with pytest.raises(YoutubeError):
+        ytdlp.patiently(attempt, (1.0, 2.0), sleep=lambda s: pytest.fail("waited"))
+    assert asked == [1]
 
 
 def _download(tmp_path, mode):
@@ -140,7 +214,7 @@ def test_a_file_with_another_name_is_moved_to_the_expected_path(tmp_path):
 def test_a_failed_download_explains_what_to_do(tmp_path):
     with pytest.raises(YoutubeError) as exc:
         _download(tmp_path, "fail_age")
-    assert exc.value.code == "age_restricted" and "cookies" in str(exc.value).lower()
+    assert exc.value.code == "age_restricted" and "sign-in" in str(exc.value).lower()
 
 
 def test_undecodable_bytes_from_the_tool_do_not_break_error_handling(tmp_path):

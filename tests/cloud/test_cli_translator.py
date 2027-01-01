@@ -31,6 +31,56 @@ def lines(**texts: str) -> dict[str, object]:
     return {"lines": [{"id": int(k[1:]), "text": v} for k, v in texts.items()]}
 
 
+def sent_effort(stage: Stage, model: str) -> str | None:
+    if model.startswith("@claude"):
+        args = stage.requests()[-1]["args"]
+        return str(args[args.index("--effort") + 1])
+    return next(x["turn"] for x in reversed(stage.log()) if "turn" in x).get("effort")
+
+
+@BOTH
+def test_the_level_of_thinking_is_always_sent(stage: Stage, model: str) -> None:
+    translator(model).translate_segments(segs(1), "en", "sk")
+    assert sent_effort(stage, model) == "medium"  # not what the program is set to for other work
+    CliTranslator(model, effort="high").translate_segments(segs(1), "en", "sk")
+    assert sent_effort(stage, model) == "high"
+
+
+@pytest.mark.parametrize(
+    ("offered", "sent"),
+    [(["low", "high"], "low"), (["high", "ultra"], "high"), (["none"], None), ([], "medium")],
+)
+def test_codex_gets_only_a_level_the_model_has(
+    stage: Stage, offered: list[str], sent: str | None
+) -> None:
+    levels = [{"reasoningEffort": e} for e in offered]
+    stage.plan(
+        **{"model/list": {"data": [{"model": "gpt-9", "supportedReasoningEfforts": levels}]}}
+    )
+    translator("@gpt/gpt-9").translate_segments(segs(1), "en", "sk")
+    assert sent_effort(stage, "@gpt/gpt-9") == sent
+
+
+def test_a_damaged_level_becomes_the_usual_one() -> None:
+    assert base.effort_for({"claude": "high"}, "@claude/opus") == "high"
+    assert base.effort_for({"claude": "high"}, "@gpt/gpt-9") == "medium"
+    assert base.effort_for({"gpt": "--dangerous"}, "@gpt/gpt-9") == "medium"
+
+
+def test_more_thinking_gets_more_time() -> None:
+    given: list[float] = []
+
+    class Sessionlike:
+        def ask(self, *, timeout: float, **_: object) -> dict[str, object]:
+            given.append(timeout)
+            return {}
+
+    for effort in ("low", "medium", "max"):
+        made = CliTranslator("@claude/opus", effort=effort)
+        made._ask(Sessionlike(), "", {}, {}, timeout=100.0)  # type: ignore[arg-type]
+    assert given == [100.0, 100.0, 400.0]
+
+
 def test_names_of_cloud_models() -> None:
     assert is_cloud("@claude/opus") and not is_cloud("translategemma:12b") and not is_cloud(None)
     assert split_id("@gpt/gpt-6.3-astra") == ("gpt", "gpt-6.3-astra")
@@ -176,13 +226,14 @@ def test_cancelling_ends_the_program(stage: Stage, model: str) -> None:
 def test_the_programs_get_no_tools_no_keys_and_an_empty_folder(
     stage: Stage, monkeypatch: pytest.MonkeyPatch, model: str
 ) -> None:
-    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_BASE_URL"):
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_BASE_URL",
+                 "CLAUDE_CODE_EFFORT_LEVEL", "CLAUDE_EFFORT"):  # fmt: skip
         monkeypatch.setenv(name, "secret")
     stage.plan(**{"config/read": {"config": {"mcp_servers": {"blender": {}}}}})
     translator(model).translate_segments(segs(1), "en", "sk")
     got = stage.requests()[0]
     assert got["files"] == []
-    assert not [v for v in got["env"] if "API_KEY" in v or "BASE_URL" in v]
+    assert not [v for v in got["env"] if "API_KEY" in v or "BASE_URL" in v or "EFFORT" in v]
     if model.startswith("@claude"):
         assert got["args"][got["args"].index("--tools") + 1] == ""
         for flag in ("--restricted", "--strict-mcp-config", "--no-session-persistence"):

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Account, type PlanLimit } from "../api";
+import { api, type Account, type Effort, type PlanLimit } from "../api";
 import { useI18n, useT } from "../i18n";
-import { isCloud, loadAccounts, putAccounts, rememberUse, useAccounts, usedBefore } from "../lib/accounts";
+import { EFFORTS, isCloud, loadAccounts, nearestEffort, putAccounts, rememberUse, useAccounts, usedBefore } from "../lib/accounts";
 
 const POLL_MS = 3000;
 const POLL_FOR_MS = 10 * 60 * 1000;
@@ -39,10 +39,11 @@ function Limits({ account }: { account: Account }) {
   );
 }
 
-function AccountCard({ account, selected, onSelect, onProblem }: {
+function AccountCard({ account, selected, onSelect, onEffort, onProblem }: {
   account: Account;
   selected: string | null;
   onSelect: (model: string | null) => void;
+  onEffort: (effort: Effort) => void;
   onProblem: (message: string | null) => void;
 }) {
   const t = useT();
@@ -50,6 +51,9 @@ function AccountCard({ account, selected, onSelect, onProblem }: {
   const usual = (account.models.find((m) => m.default) ?? account.models[0])?.id ?? "";
   const [picked, setPicked] = useState<string | null>(null);
   const model = picked ?? own ?? usual;
+  const offered = account.models.find((m) => m.id === model)?.efforts ?? [];
+  const levels = offered.length > 0 ? EFFORTS.filter((e) => offered.includes(e.id)) : EFFORTS;
+  const level = nearestEffort(account.effort, levels.map((e) => e.id));
   const [waiting, setWaiting] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -115,6 +119,19 @@ function AccountCard({ account, selected, onSelect, onProblem }: {
                 </option>
               ))}
             </select>
+            <select
+              className="field field-sm !min-h-10 !w-auto"
+              aria-label={t("How much {name} thinks", { name: account.title })}
+              title={t("Higher levels take longer and use more of your plan. Medium is enough for most videos.")}
+              value={level}
+              onChange={(e) => onEffort(e.target.value as Effort)}
+            >
+              {levels.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {t(e.name)}
+                </option>
+              ))}
+            </select>
             {model !== own && (
               <button type="button" className="btn-secondary btn-sm" onClick={() => onSelect(model)}>
                 {t("Use for new dubs")}
@@ -140,6 +157,9 @@ function AccountCard({ account, selected, onSelect, onProblem }: {
           )}
           {account.signed_in && account.pays_per_use && (
             <p className="alert alert-warn">{t("{program} is signed in with an API key, not with a subscription: every translation costs money.", { program: account.program })}</p>
+          )}
+          {account.signed_in && level !== "medium" && level !== "low" && (
+            <p className="hint">{t("Higher levels take longer and use more of your plan. Medium is enough for most videos.")}</p>
           )}
           {account.signed_in && (
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -176,6 +196,15 @@ export function AccountsSection({ onChanged }: { onChanged: () => void }) {
       .then((r) => {
         if (data) putAccounts({ ...data, selected: r.selected });
         onChanged();
+      })
+      .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)));
+  };
+  const setEffort = (key: string, effort: Effort) => {
+    setProblem(null);
+    api
+      .setAccountEffort(key, effort)
+      .then((r) => {
+        if (data) putAccounts({ ...data, accounts: data.accounts.map((a) => (a.key === key ? { ...a, effort: r.effort } : a)) });
       })
       .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)));
   };
@@ -220,7 +249,7 @@ export function AccountsSection({ onChanged }: { onChanged: () => void }) {
       ) : (
         <ul>
           {data.accounts.map((a) => (
-            <AccountCard key={a.key} account={a} selected={isCloud(data.selected) ? data.selected : null} onSelect={select} onProblem={setProblem} />
+            <AccountCard key={a.key} account={a} selected={isCloud(data.selected) ? data.selected : null} onSelect={select} onEffort={(e) => setEffort(a.key, e)} onProblem={setProblem} />
           ))}
         </ul>
       )}

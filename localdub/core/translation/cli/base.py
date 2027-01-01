@@ -13,7 +13,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -32,6 +32,8 @@ _CLOUD_ID = re.compile(r"@(claude|gpt)/([A-Za-z0-9][A-Za-z0-9._\[\]-]{0,79})")
 _DROP_PREFIXES = ("ANTHROPIC_", "OPENAI_", "AZURE_OPENAI_")
 _DROP = {
     "CODEX_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT",
+    "CLAUDE_EFFORT",
+    "CLAUDE_CODE_EFFORT_LEVEL",  # would win over the level chosen in LocalDub
     "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
 }  # fmt: skip
 
@@ -105,7 +107,14 @@ class Helper(Protocol):
 
 class Session(Protocol):
     def ask(
-        self, *, role: str, text: str, schema: dict[str, Any], model: str, timeout: float
+        self,
+        *,
+        role: str,
+        text: str,
+        schema: dict[str, Any],
+        model: str,
+        effort: str,
+        timeout: float,
     ) -> dict[str, Any]:
         """One request without any memory of earlier ones; the answer follows `schema`."""
         ...
@@ -121,6 +130,25 @@ def split_id(model: str) -> tuple[str, str]:
     if m is None:
         raise CliError(f"'{model}' is not a known translation model.")
     return m.group(1), m.group(2)
+
+
+# How much a model thinks before it answers, from the quickest. The programs know more levels, but
+# those are for long work on code.
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+DEFAULT_EFFORT = "medium"
+
+
+def effort_for(chosen: Mapping[str, str], model: str) -> str:
+    """The level the user chose for the account of this model."""
+    effort = chosen.get(split_id(model)[0], DEFAULT_EFFORT)
+    return effort if effort in EFFORTS else DEFAULT_EFFORT  # it becomes a program argument
+
+
+def nearest_effort(wanted: str, offered: Sequence[str]) -> str | None:
+    """The level itself or the next lower one the model has; None if it has none of them."""
+    known = [e for e in EFFORTS if e in offered]
+    below = [e for e in known if EFFORTS.index(e) <= EFFORTS.index(wanted)]
+    return below[-1] if below else (known[0] if known else None)
 
 
 # ----- finding and starting ------------------------------------------------------------------

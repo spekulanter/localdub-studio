@@ -127,6 +127,7 @@ class SegmentPatch(BaseModel):
 class YoutubeInfoRequest(BaseModel):
     url: str
     cookies_browser: str = "none"
+    refresh: bool = False  # update yt-dlp first: it may be too old for YouTube
 
 
 class FromYoutube(BaseModel):
@@ -198,9 +199,11 @@ class AppContext:
         stored = usersettings.load(self.user_settings_path)
         settings.max_upload_mb = stored.get("max_upload_mb", self.default_upload_mb)
         settings.cloud_accounts = stored.get("cloud_accounts", self.default_cloud_accounts)
+        self.default_cloud_effort = settings.cloud_effort
+        settings.cloud_effort = stored.get("cloud_effort", self.default_cloud_effort)
         self.db = Database(settings.data_dir / "localdub.sqlite")
         self.jobs = JobManager(self.db, settings)
-        self.accounts = Accounts(settings.cloud_accounts)
+        self.accounts = Accounts(settings.cloud_accounts, efforts=settings.cloud_effort)
         self.mgr = ModelManager(settings, self.db.any_active, self.accounts)
         self.preview_tts: Any = None  # made on first use, closed when the server stops
         self._edits_guard = threading.Lock()
@@ -215,6 +218,8 @@ class AppContext:
             self.settings.max_upload_mb = stored.get("max_upload_mb", self.default_upload_mb)
             on = stored.get("cloud_accounts", self.default_cloud_accounts)
             self.settings.cloud_accounts = self.accounts.enabled = on
+            efforts = stored.get("cloud_effort", self.default_cloud_effort)
+            self.settings.cloud_effort = self.accounts.efforts = efforts
 
     # ----- projects --------------------------------------------------------------------------
     def project_dir(self, pid: int) -> Path:

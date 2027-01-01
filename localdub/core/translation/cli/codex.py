@@ -14,6 +14,7 @@ from typing import Any
 
 from localdub.core import updates
 from localdub.core.translation.cli.base import (
+    EFFORTS,
     About,
     Busy,
     CliError,
@@ -25,6 +26,7 @@ from localdub.core.translation.cli.base import (
     SignedOut,
     behind_npm,
     find,
+    nearest_effort,
     work_folder,
 )
 
@@ -197,9 +199,28 @@ class _Session:
         self.server = server
         # The servers the user connected to Codex for other work are not started for us.
         self.config = {"mcp_servers": {name: {"enabled": False} for name in others}}
+        self._offered: dict[str, tuple[str, ...]] | None = None
+
+    def _level(self, model: str, effort: str) -> dict[str, str]:
+        """A level the model does not have would be refused, so look first (no model is asked)."""
+        if self._offered is None:
+            try:
+                listed = models_of(self.server.call("model/list", {}))
+            except CliError:
+                listed = ()
+            self._offered = {m.id: m.efforts for m in listed}
+        level = nearest_effort(effort, self._offered.get(model) or EFFORTS)
+        return {"effort": level} if level else {}
 
     def ask(
-        self, *, role: str, text: str, schema: dict[str, Any], model: str, timeout: float
+        self,
+        *,
+        role: str,
+        text: str,
+        schema: dict[str, Any],
+        model: str,
+        effort: str,
+        timeout: float,
     ) -> dict[str, Any]:
         opened = self.server.call(
             "thread/start",
@@ -222,6 +243,7 @@ class _Session:
                 "threadId": thread,
                 "input": [{"type": "text", "text": text, "text_elements": []}],
                 "outputSchema": schema,
+                **self._level(model, effort),
             },
             timeout,
         )

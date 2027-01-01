@@ -14,6 +14,19 @@ if mode == "fail_age":
         file=sys.stderr,
     )
     sys.exit(1)
+if mode in ("busy", "busy_twice", "refused"):  # counts its starts next to the video
+    counter = out_dir / "starts.txt"
+    starts = int(counter.read_text()) + 1 if counter.is_file() else 1
+    counter.write_text(str(starts))
+    if mode != "busy_twice" or starts <= 2:
+        print("WARNING: [youtube] abc: a PO Token may be needed for some formats", file=sys.stderr)
+        print(
+            "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+            if mode == "refused"
+            else "ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 if mode == "fail_bytes":
     sys.stderr.buffer.write(b"ERROR: video unavailable \xff\xfe broken bytes\n")
     sys.exit(1)

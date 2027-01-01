@@ -89,11 +89,19 @@ class _Session:
         self.program = program
 
     def ask(
-        self, *, role: str, text: str, schema: dict[str, Any], model: str, timeout: float
+        self,
+        *,
+        role: str,
+        text: str,
+        schema: dict[str, Any],
+        model: str,
+        effort: str,
+        timeout: float,
     ) -> dict[str, Any]:
         cmd: list[str | Path] = [
             self.program, "-p", "--output-format", "json", *CLOSED, "--permission-prompts", "none",
             "--system-prompt", role, "--json-schema", json.dumps(schema), "--model", model,
+            "--effort", effort,  # a model without this level takes the next lower one
         ]  # fmt: skip
         with Running(cmd) as run:
             run.write(text, last=True)

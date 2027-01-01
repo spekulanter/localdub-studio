@@ -104,6 +104,38 @@ def test_youtube_problems_are_shown_as_they_are(client, monkeypatch):
     assert r.status_code == 422 and "age-restricted" in r.json()["detail"]
 
 
+def test_a_refusal_comes_in_parts_the_window_can_translate(client, monkeypatch):
+    def blocked(url, cookies="none", timeout=90.0):
+        raise ytdlp.friendly_error("ERROR: [youtube] abc: Sign in to confirm you're not a bot")
+
+    monkeypatch.setattr(ytdlp, "fetch_info", blocked)
+    d = client.post("/api/youtube/info", json={"url": URL}).json()
+    assert d["code"] == "bot_check" and d["temporary"] is True
+    assert d["advice"] == ytdlp.ADVICE["bot_check"]
+    assert d["raw"].startswith("ERROR: [youtube]") and d["detail"] == f"{d['advice']}: {d['raw']}"
+
+
+def test_a_link_checked_a_moment_ago_is_not_asked_about_again(client, monkeypatch):
+    asked = []
+    monkeypatch.setattr(
+        ytdlp, "fetch_info", lambda url, cookies="none", timeout=90.0: asked.append(cookies) or INFO
+    )
+    assert client.post("/api/youtube/info", json={"url": URL}).status_code == 200
+    assert make(client, start=False).status_code == 201
+    assert asked == ["none"]
+    assert make(client, start=False, cookies_browser="edge").status_code == 201
+    assert asked == ["none", "edge"]  # another sign-in may see something else
+
+
+def test_ytdlp_is_updated_before_the_last_try_but_not_under_a_running_dub(client, monkeypatch):
+    updates = []
+    monkeypatch.setattr(ytdlp, "refresh_ytdlp", lambda: updates.append(1))
+    ask = {"url": URL, "refresh": True}
+    assert client.post("/api/youtube/info", json=ask).status_code == 200 and updates == [1]
+    make(client)  # queues a job
+    assert client.post("/api/youtube/info", json=ask).status_code == 200 and updates == [1]
+
+
 def test_live_streams_and_very_long_videos_are_refused(client, monkeypatch):
     live = VideoInfo("x", "Live", None, None, None, True, URL)
     monkeypatch.setattr(ytdlp, "fetch_info", lambda url, cookies="none", timeout=90.0: live)

@@ -15,6 +15,7 @@ from localdub.core import progress
 from localdub.core.jobs.checkpoints import atomic_write_json
 from localdub.core.timeline.models import DialogueSegment
 from localdub.core.translation.cli.base import (
+    DEFAULT_EFFORT,
     Busy,
     CliError,
     Helper,
@@ -47,6 +48,7 @@ ANSWER_S = 600.0
 # The same for one line, while somebody waits in the editor.
 LINE_WAITS_S = (2.0,)
 LINE_ANSWER_S = 120.0
+PATIENCE = {"high": 2, "xhigh": 3, "max": 4}  # more thinking takes longer
 
 LINES_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -129,6 +131,7 @@ class CliTranslator:
         self,
         model_id: str,
         *,
+        effort: str = DEFAULT_EFFORT,
         chars_per_second: float = 17.0,
         budget_tolerance: float = 1.15,
         helper: Helper | None = None,
@@ -136,6 +139,7 @@ class CliTranslator:
     ) -> None:
         key, self.model = split_id(model_id)
         self.model_id = model_id
+        self.effort = effort
         self.helper = helper or HELPERS[key]
         self.chars_per_second = chars_per_second
         self.budget_tolerance = budget_tolerance
@@ -160,7 +164,12 @@ class CliTranslator:
         for wait in (*waits, None):
             try:
                 return session.ask(
-                    role=role, text=text, schema=schema, model=self.model, timeout=timeout
+                    role=role,
+                    text=text,
+                    schema=schema,
+                    model=self.model,
+                    effort=self.effort,
+                    timeout=timeout * PATIENCE.get(self.effort, 1),
                 )
             except Busy as exc:
                 if wait is None:

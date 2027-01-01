@@ -33,5 +33,6 @@ def test_a_damaged_or_hostile_file_is_ignored(tmp_path):
     assert usersettings.load(path) == {}
     path.write_text(json.dumps([1, 2]), encoding="utf-8")
     assert usersettings.load(path) == {}
-    path.write_text(json.dumps({"cloud_accounts": "true", "max_upload_mb": 500}), encoding="utf-8")
+    bad = {"cloud_accounts": "true", "max_upload_mb": 500, "cloud_effort": {"claude": "--x"}}
+    path.write_text(json.dumps(bad), encoding="utf-8")
     assert usersettings.load(path) == {"max_upload_mb": 500}  # only a real yes or no counts

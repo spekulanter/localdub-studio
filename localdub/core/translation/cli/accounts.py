@@ -10,11 +10,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from localdub.core.translation.cli.base import (
+    EFFORTS,
     About,
     CliError,
     Helper,
     Limit,
     NotInstalled,
+    effort_for,
     is_cloud,
     open_sign_in,
     split_id,
@@ -32,8 +34,14 @@ SWITCHED_OFF = (
 
 
 class Accounts:
-    def __init__(self, enabled: bool, helpers: Mapping[str, Helper] | None = None) -> None:
+    def __init__(
+        self,
+        enabled: bool,
+        helpers: Mapping[str, Helper] | None = None,
+        efforts: Mapping[str, str] | None = None,
+    ) -> None:
         self.enabled = enabled
+        self.efforts = efforts or {}  # level of thinking by account, where the user chose one
         self.helpers = helpers if helpers is not None else HELPERS
         self._about: dict[str, tuple[float, About]] = {}
         self._limits: dict[str, tuple[float, tuple[Limit, ...]]] = {}
@@ -85,8 +93,15 @@ class Accounts:
             "signed_in": a.signed_in,
             "plan": a.plan,
             "pays_per_use": a.pays_per_use,
+            "effort": effort_for(self.efforts, f"@{key}/any"),
             "models": [
-                {"id": f"@{key}/{m.id}", "name": m.name, "default": m.is_default} for m in a.models
+                {
+                    "id": f"@{key}/{m.id}",
+                    "name": m.name,
+                    "default": m.is_default,
+                    "efforts": [e for e in EFFORTS if e in m.efforts],
+                }
+                for m in a.models
             ],
         }
 

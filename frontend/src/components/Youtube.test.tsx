@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Health, Job, ModelsResponse, Options, Project, YoutubeInfo, YoutubeStatus } from "../api";
 import { mkModel } from "../testing/models";
 import { NewProject } from "./NewProject";
-import { ProgressPanel } from "./ProgressPanel";
+import { sk } from "../i18n/sk";
+import { ProgressPanel, readableError } from "./ProgressPanel";
 import { YoutubeSource } from "./YoutubeSource";
 
 const STATUS: YoutubeStatus = {
@@ -111,6 +112,71 @@ describe("YoutubeSource", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("age-restricted");
     expect(onChoice).toHaveBeenLastCalledWith([]);
     expect(screen.queryByTestId("youtube-card")).toBeNull();
+  });
+
+  const refusal = (code: string, temporary: boolean) =>
+    json({ detail: "All of it: ERROR: raw words", code, advice: "This link is not supported", raw: "ERROR: raw words", temporary }, 422);
+
+  it("tries again when YouTube refuses only for the moment, and updates yt-dlp before the last try", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let asked = 0;
+      const calls = route({
+        "/api/youtube/status": () => json(STATUS),
+        "/api/youtube/info": () => (++asked < 4 ? refusal("bot_check", true) : json(INFO)),
+      });
+      const onChoice = vi.fn();
+      render(<YoutubeSource onChoice={onChoice} />);
+      fireEvent.change(screen.getByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
+      fireEvent.click(await checkButton());
+      expect(await screen.findByText("YouTube refused for the moment. Trying again (2 of 4)…")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(await screen.findByTestId("youtube-card")).toBeTruthy();
+      const bodies = calls.filter((c) => c.url === "/api/youtube/info").map((c) => (c.body as { refresh?: boolean }).refresh ?? false);
+      expect(bodies).toEqual([false, false, false, true]);
+      expect(screen.queryByText(/Trying again|trying once more/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops trying when the link changes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const calls = route({ "/api/youtube/status": () => json(STATUS), "/api/youtube/info": () => refusal("network", true) });
+      render(<YoutubeSource onChoice={vi.fn()} />);
+      const input = screen.getByLabelText("YouTube links (one per line)");
+      fireEvent.change(input, { target: { value: "https://youtu.be/abc" } });
+      fireEvent.click(await checkButton());
+      await screen.findByText(/Trying again/);
+      fireEvent.change(input, { target: { value: "https://youtu.be/other" } });
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(calls.filter((c) => c.url === "/api/youtube/info")).toHaveLength(1);
+      expect(screen.queryByText(/Trying again/)).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers the sign-in of a browser right at the refusal and checks again with it", async () => {
+    const calls = route({
+      "/api/youtube/status": () => json(STATUS),
+      "/api/youtube/info": (body) => ((body as { cookies_browser: string }).cookies_browser === "firefox" ? json(INFO) : refusal("age_restricted", false)),
+    });
+    const onChoice = vi.fn();
+    render(<YoutubeSource onChoice={onChoice} />);
+    fireEvent.change(screen.getByLabelText("YouTube links (one per line)"), { target: { value: "https://youtu.be/abc" } });
+    fireEvent.click(await checkButton());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("This link is not supported.");
+    expect(alert.querySelector("details")?.textContent).toContain("ERROR: raw words"); // folded, not in the way
+    expect(calls.filter((c) => c.url === "/api/youtube/info")).toHaveLength(1); // no use in trying again
+    fireEvent.click(await screen.findByRole("button", { name: "Mozilla Firefox" }));
+    await screen.findByTestId("youtube-card");
+    expect(onChoice).toHaveBeenLastCalledWith([expect.objectContaining({ cookies_browser: "firefox" })]);
+    expect(screen.queryByRole("button", { name: "Mozilla Firefox" })).toBeNull();
   });
 
   it("does not accept a live stream", async () => {
@@ -247,6 +313,12 @@ describe("ProgressPanel for a video from a link", () => {
     render(<ProgressPanel job={job({})} hasDownload onCancel={vi.fn()} onRetry={vi.fn()} busy={false} />);
     expect(screen.getAllByText("Downloading from YouTube").length).toBeGreaterThan(0);
     expect(screen.getByText("45.0% - 3MiB/s")).toBeTruthy();
+  });
+
+  it("translates what to do after a failed download and keeps the program's own words", () => {
+    const t = (text: string) => sk[text] ?? text;
+    expect(readableError("[download] This link is not supported: ERROR: x: y", t)).toBe("[download] Tento odkaz nie je podporovaný: ERROR: x: y");
+    expect(readableError("[asr] Something else", t)).toBe("[asr] Something else");
   });
 
   it("does not mention a download for an uploaded file", () => {

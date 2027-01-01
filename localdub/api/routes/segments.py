@@ -36,6 +36,7 @@ from localdub.core.timeline.edits import (
 from localdub.core.timeline.fit import available_windows
 from localdub.core.timeline.models import DialogueSegment, ReviewStatus
 from localdub.core.translation.cli import CliError, is_cloud
+from localdub.core.translation.cli.base import effort_for
 from localdub.core.translation.cli.translator import CliTranslator
 from localdub.core.translation.prompts import char_budget, normalize_punctuation
 from localdub.core.tts.base import VOICES, default_speaker_voices
@@ -266,7 +267,11 @@ def build(ctx: AppContext) -> APIRouter:
         if not asking.acquire(blocking=False):
             raise HTTPException(429, "Two suggestions are already being made. Wait for them.")
         try:
-            translator = CliTranslator(req.model, chars_per_second=settings.chars_per_second)
+            translator = CliTranslator(
+                req.model,
+                effort=effort_for(settings.cloud_effort, req.model),
+                chars_per_second=settings.chars_per_second,
+            )
             options = translator.suggest(
                 segs,
                 sid,

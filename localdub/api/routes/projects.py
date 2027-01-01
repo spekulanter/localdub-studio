@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import time
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 
 from localdub.api.common import (
     ALLOWED_SUFFIXES,
@@ -26,15 +28,28 @@ from localdub.core.tts.base import VOICES
 from localdub.core.youtube import tools as youtube_tools
 from localdub.core.youtube import ytdlp
 
+INFO_FRESH_S = 600.0  # a link checked that recently is not asked about again
 
-def youtube_error(exc: ytdlp.YoutubeError) -> HTTPException:
-    status = 409 if exc.code == "missing_tools" else 422
-    return HTTPException(status, str(exc))
+
+def youtube_error(_: Request, exc: Exception) -> JSONResponse:
+    """The whole text for people, and its parts for the window, which translates the advice."""
+    assert isinstance(exc, ytdlp.YoutubeError)
+    return JSONResponse(
+        {
+            "detail": str(exc),
+            "code": exc.code,
+            "advice": exc.advice,
+            "raw": exc.raw,
+            "temporary": exc.code in ytdlp.TEMPORARY,
+        },
+        status_code=409 if exc.code == "missing_tools" else 422,
+    )
 
 
 def build(ctx: AppContext) -> APIRouter:
     router = APIRouter()
     settings, db, jobs = ctx.settings, ctx.db, ctx.jobs
+    checked: dict[tuple[str, str], tuple[float, ytdlp.VideoInfo]] = {}  # link, browser
 
     @router.get("/api/projects")
     def list_projects() -> list[ProjectOut]:
@@ -138,12 +153,16 @@ def build(ctx: AppContext) -> APIRouter:
 
     @router.post("/api/youtube/info")
     async def youtube_info(req: YoutubeInfoRequest) -> dict[str, Any]:
-        try:
-            url = ytdlp.validate_youtube_url(req.url)
-            ytdlp.validate_options("auto", req.cookies_browser)
-            info = await asyncio.to_thread(ytdlp.fetch_info, url, req.cookies_browser)
-        except ytdlp.YoutubeError as exc:
-            raise youtube_error(exc) from exc
+        """One attempt; the window tries again itself, so that it can say so."""
+        url = ytdlp.validate_youtube_url(req.url)
+        ytdlp.validate_options("auto", req.cookies_browser)
+        if req.refresh and not db.any_active():  # a running dub may be using yt-dlp
+            await asyncio.to_thread(ytdlp.refresh_ytdlp)
+        info = await asyncio.to_thread(ytdlp.fetch_info, url, req.cookies_browser)
+        now = time.monotonic()
+        for key in [k for k, (at, _) in checked.items() if now - at > INFO_FRESH_S]:
+            del checked[key]
+        checked[url, req.cookies_browser] = (now, info)
         return {
             "id": info.id,
             "title": info.title,
@@ -165,11 +184,8 @@ def build(ctx: AppContext) -> APIRouter:
 
     @router.post("/api/projects/from-youtube", status_code=201)
     async def create_from_youtube(body: FromYoutube) -> ProjectOut:
-        try:
-            url = ytdlp.validate_youtube_url(body.url)
-            ytdlp.validate_options(body.quality, body.cookies_browser)
-        except ytdlp.YoutubeError as exc:
-            raise youtube_error(exc) from exc
+        url = ytdlp.validate_youtube_url(body.url)
+        ytdlp.validate_options(body.quality, body.cookies_browser)
         if body.source_lang not in SOURCE_LANGS:
             raise HTTPException(422, f"Unsupported source language '{body.source_lang}'")
         voice = body.voice or settings.tts_voice
@@ -182,10 +198,11 @@ def build(ctx: AppContext) -> APIRouter:
             await asyncio.to_thread(
                 ctx.require_models, ctx.asr_choice(body.asr_id), body.llm_model.strip() or None
             )
-        try:  # also proves the link works before anything is created
-            info = await asyncio.to_thread(ytdlp.fetch_info, url, body.cookies_browser)
-        except ytdlp.YoutubeError as exc:
-            raise youtube_error(exc) from exc
+        # Proves that the link works before anything is created. Asking YouTube once more right
+        # after the window did only makes a refusal more likely.
+        at, info = checked.get((url, body.cookies_browser), (0.0, None))
+        if info is None or time.monotonic() - at > INFO_FRESH_S:
+            info = await asyncio.to_thread(ytdlp.fetch_info_patiently, url, body.cookies_browser)
         if info.is_live:
             raise HTTPException(422, "Live streams cannot be dubbed. Use a finished video.")
         if info.duration and info.duration > ytdlp.MAX_DURATION_S:
