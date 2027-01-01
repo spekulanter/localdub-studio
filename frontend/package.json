@@ -12,9 +12,9 @@
     "e2e:youtube": "node e2e/youtube.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/fraunces": "5.3.0",
-    "@fontsource/ibm-plex-mono": "5.3.0",
-    "@fontsource/ibm-plex-sans": "5.3.0",
+    "@fontsource-variable/fraunces": "5.3.2",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/ibm-plex-sans": "5.3.1",
     "lucide-react": "1.98.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
