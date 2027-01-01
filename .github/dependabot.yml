@@ -16,6 +16,15 @@ updates:
     groups:
       minor:
         update-types: [minor, patch]
+    ignore:
+      # large steps without a use here, left on purpose: docs/AUDIT-2027-01.md, "Dependencies"
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@fontsource*"
+        update-types: ["version-update:semver-major"]
+      # needs a newer Node.js 22 than many have; only used by the tests
+      - dependency-name: jsdom
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: uv
     directory: /
