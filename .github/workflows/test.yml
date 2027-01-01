@@ -36,6 +36,7 @@ jobs:
           uv sync --frozen
           uv run --frozen ruff check .
           uv run --frozen mypy localdub
+          uv run --frozen mypy localdub --platform darwin # the Mac job runs only when a version is built
           uv run --frozen pytest -q
 
   frontend:

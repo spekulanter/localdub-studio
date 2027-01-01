@@ -3,6 +3,11 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
+## [Unreleased]
+
+### Fixed
+- The Mac version can be built again. 0.7.0 has none: a type check stopped its build.
+
 ## [0.7.0] - 2027-01-01
 
 A new window. The dubbing itself, your projects and the downloaded models stay as they were. Not tried on a real Mac.

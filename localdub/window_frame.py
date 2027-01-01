@@ -92,7 +92,8 @@ class Placement(ctypes.Structure):
 
 def _user32() -> Any:
     """Our own copy of the library: the argument types set here do not change pywebview's calls."""
-    assert sys.platform == "win32"
+    if sys.platform != "win32":
+        raise OSError("Windows only")
     lib = ctypes.WinDLL("user32", use_last_error=True)
     hwnd, uint, wparam, lparam, pointer = (
         ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t, ctypes.c_void_p,
@@ -140,7 +141,8 @@ class OwnFrame:
     # ----- the frame ---------------------------------------------------------------------------
     def _attach(self) -> None:
         """Runs in the window's own thread, before the window is seen for the first time."""
-        assert sys.platform == "win32"
+        if sys.platform != "win32":
+            return
         try:
             self._user32 = _user32()
             self._hwnd = int(self._window.native.Handle.ToInt64())
