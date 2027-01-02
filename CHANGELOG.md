@@ -3,7 +3,9 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
-## [Unreleased]
+## [0.7.5] - 2027-01-02
+
+Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.
 
 ### Fixed
 - **Lines cut in the middle of a sentence.** Whisper sometimes wrote whole minutes without capitals and punctuation, so the
