@@ -11,6 +11,7 @@ import soundfile as sf
 
 from localdub.core import progress
 from localdub.core.asr.base import AsrResult
+from localdub.core.asr.style import example
 from localdub.core.gpu import register_cuda_dlls, release_memory
 from localdub.core.timeline.models import Word
 
@@ -96,6 +97,19 @@ class FasterWhisperProvider:
                 log.warning("faster-whisper load failed (%s); trying next fallback", msg)
         raise RuntimeError("Could not load faster-whisper: " + " | ".join(self.attempt_errors))
 
+    @staticmethod
+    def _detect_language(model: Any, audio: Any) -> tuple[str | None, float | None]:
+        """30 s of speech are enough if the language is clear; else up to two minutes."""
+        if not model.model.is_multilingual:
+            return "en", None
+        try:
+            language, probability, _ = model.detect_language(
+                audio, vad_filter=True, language_detection_segments=4
+            )
+        except ValueError:  # no speech at all: there is nothing to look at
+            return None, None
+        return str(language), float(probability)
+
     def transcribe(self, audio_path: Path, language: str | None = None) -> AsrResult:
         model = self._load()
         # Decode ourselves: the pipeline already extracted 16 kHz mono PCM, and this avoids
@@ -106,16 +120,22 @@ class FasterWhisperProvider:
         t0 = time.perf_counter()
         failure: str | None = None
         words: list[Word] = []
+        mono = audio.mean(axis=1)
+        spoken, sure = language, None
         try:
+            if spoken is None:
+                spoken, sure = self._detect_language(model, mono)
             segments, info = model.transcribe(
-                audio.mean(axis=1),
-                language=language,
-                # To detect it, 30 s of speech are enough if it is clear; else up to two minutes.
-                language_detection_segments=4,
+                mono,
+                language=spoken,
                 beam_size=self.beam_size,
                 vad_filter=True,
                 word_timestamps=True,
+                # The previous text as the example would spread a mistake over the whole video.
                 condition_on_previous_text=False,
+                # Despite the name: text put in front of every window (`initial_prompt` reaches
+                # only the first one).
+                hotwords=example(spoken),
             )
             # segments is a generator: the model works while it is consumed, segment by segment
             for seg in segments:
@@ -144,7 +164,7 @@ class FasterWhisperProvider:
         )  # fmt: skip
         return AsrResult(
             language=info.language,
-            language_probability=info.language_probability,
+            language_probability=info.language_probability if sure is None else sure,
             duration=info.duration,
             words=words,
             engine=self.engine,

@@ -3,6 +3,13 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
+## [Unreleased]
+
+### Fixed
+- **Lines cut in the middle of a sentence.** Whisper sometimes wrote whole minutes without capitals and punctuation, so the
+  lines of the dub began and ended anywhere. It now gets a short example of written speech in the language of the video.
+  This applies to new dubs on Windows; finished ones keep their lines.
+
 ## [0.7.4] - 2027-01-02
 
 Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.

@@ -354,3 +354,38 @@ for about 40 % of the time. **Not measured:** long videos, a first run on a much
 (no NVIDIA card) and stages not used in this sample (speaker detection, separation, voice cloning);
 for those the estimate relies on each stage's own pace once it has done 20 % (50 % for a speed
 already learned on this computer).
+
+## Whisper without punctuation (2027-01-02, desktop RTX 5070 Ti)
+On a real 16-minute English video with a fast, excited speaker, Whisper large-v3 wrote the first two
+minutes without capitals and punctuation. The lines were then cut by length, in the middle of sentences.
+Cause: every window of about 30 s was recognised without any text before it, and Whisper copies the style
+of that text. `core/asr/style.py` now puts an ordinary sentence or two in front of every window.
+
+| Whole video | Before | After |
+|---|---|---|
+| Lines | 257 | 282 |
+| Lines without a sentence end | 27 | 9 (eight end with a comma) |
+| Lines that start in lower case | 34 | 9 |
+| Words | 3459 | 3439 |
+
+The words changed in 112 places, in both directions; names are still misheard. Nine other languages (de, es,
+it, pl, cs, hu, ru, uk, ja; 13 s of synthetic speech each, language detected) came out with the same words as
+before. 40 s of noise and 40 s of tones gave no text, so the example does not leak. **Not tested:** real
+speech in other languages, Chinese, and the Mac version (MLX accepts such a text only for the first window,
+so nothing was changed there).
+
+## Qwen3-ASR 1.7B compared (2027-01-02, same video, not part of the program)
+Official Transformers version (`Qwen/Qwen3-ASR-1.7B-hf` with `Qwen3-ForcedAligner-0.6B-hf` for word times),
+bfloat16, pieces of 60 s, four at once. The computer was busy with other work in both runs.
+
+| | Whisper large-v3 (repaired) | Qwen3-ASR 1.7B + aligner |
+|---|---|---|
+| Time for 969 s of audio | 132 s | 186 s + 12 s |
+| Graphics memory | not measured | 6.9 GB |
+| Lines without a sentence end | 9 of 282 | 10 of 289 |
+| Words left out that the other one and the earlier Whisper run heard | 8 (5 places) | 40 (32 places) |
+| Names in the video | often wrong ("try hack me", "Whereville") | mostly right |
+
+Start times of the same words differ by 0.10 s (median). Not added: no clear gain on this video, word times
+in 11 languages only (no Polish, Czech, Hungarian or Ukrainian), about 6 GB of models on top of PyTorch. If it is ever
+added: Transformers 5 fetches and runs code from the Hugging Face Hub by itself unless `USE_HUB_KERNELS=NO`.
