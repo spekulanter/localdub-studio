@@ -8,7 +8,6 @@ input.mp4
   │ extract    ffmpeg → audio_16k.wav (ASR) + audio_orig.wav (48 kHz, mixing)
   │ asr        faster-whisper (VAD + word timestamps) → word groups → asr.json
   │ translate  Ollama, per segment with context + character budget → translation.json
-  │            (or Claude Code / Codex, in batches; opt-in, not local)
   │ tts        Supertonic 3 per segment; fit to window → tts/raw/*.wav, tts/clips/*.wav, tts.json
   │ assemble   place clips on the original timeline, voice-over mix → dub.wav, mix.wav,
   │            segments.json, fit_report.json
@@ -30,24 +29,10 @@ half-written checkpoint. `--from-stage X` forces X and later stages.
 |---|---|---|---|
 | `ASRProvider` | `core/asr/base.py` | `FasterWhisperProvider` (CTranslate2, CUDA fp16 → int8_fp16 → CPU int8 fallback, logged) | local |
 | `TranslationProvider` | `core/translation/base.py` | `OllamaTranslator` (HTTP to local Ollama; warns if URL is not loopback) | local |
-| `TranslationProvider` | `core/translation/base.py` | `CliTranslator` (`core/translation/cli/`, see below) | **not local**, opt-in |
 | `TTSProvider` | `core/tts/base.py` | `SupertonicProvider` (ONNX Runtime CPU) | local |
 
 Each provider has `local_only` (where applicable) and `close()`. Providers are created through
 factories (`pipeline.Providers`) so a model is only loaded when its stage runs.
-
-## Translation through Claude Code and Codex
-`core/translation/cli/` talks to the two official programs, which the user installed and signed in to.
-- `base.py` finds and starts them (argument lists, an empty work folder, no API keys in the environment);
-  `claude.py` uses the print mode of Claude Code, `codex.py` the app server of Codex. Both start without tools,
-  without the user's other MCP servers and without keeping the conversation.
-- `translator.py` sends batches of up to 40 lines with context, speakers and `max_chars`, asks for answers that
-  follow a JSON schema, asks again for missing or too long lines, and keeps finished lines in
-  `translation.partial.json` (`Resumable` in `core/translation/base.py`) until the stage is complete.
-- `accounts.py` remembers for a minute what the programs say about themselves; asking costs no model call.
-- A model is stored as `@claude/<model>` or `@gpt/<model>`. `is_cloud()` decides everywhere else: such a dub needs no
-  Ollama. `Settings.cloud_accounts` is the one switch of the feature. It is off; the app settings store the user's
-  choice in `user-settings.json`, which the server and the worker process both read.
 
 ## The local server
 `api/security.py` stands before every route: only local host names, no writes from other web pages, size limits

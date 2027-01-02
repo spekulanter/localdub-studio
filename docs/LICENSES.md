@@ -84,21 +84,6 @@ The following uses are **prohibited** under the OpenRAIL-M license for the Super
 | TranslateGemma | Translation model (served via Ollama) | 4b / 12b / 27b | **Gemma Terms of Use** | [ai.google.dev/gemma/terms](https://ai.google.dev/gemma/terms) | Yes (downloaded) |
 | Qwen3 8B | LLM for translation post-processing (served via Ollama) | `qwen3:8b` | Apache-2.0 | [Ollama](https://ollama.com/library/qwen3:8b) | Yes (downloaded) |
 
-#### Claude Code and Codex (optional, not local, not distributed)
-
-Translation can go through the user's own Claude or ChatGPT subscription. LocalDub neither contains nor downloads
-these programs; the user installs them from their makers and accepts their terms.
-
-| Program | Maker | Terms | What is sent |
-|---|---|---|---|
-| Claude Code | Anthropic | Anthropic's terms for the user's plan; proprietary | the text of the dialogue |
-| Codex | OpenAI | OpenAI's terms for the user's plan; the command-line program is Apache-2.0 | the text of the dialogue |
-
-> **Terms:** Anthropic does not allow third-party developers to offer Claude.ai sign-in or to route requests through the
-> plans of their users; signing in to one's own unmodified Claude Code is allowed. LocalDub only starts that program.
-> The publisher decided on 2027-01-01 to ship the feature switched off: each user turns it on in the app settings
-> (`cloud_accounts` in `localdub/config.py` is the default). This does not settle what the terms allow.
-
 #### TranslateGemma — Available Tags (ollama.com/library/translategemma)
 
 | Tag | Size |

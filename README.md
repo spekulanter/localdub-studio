@@ -1,9 +1,8 @@
 # LocalDub Studio
 
-Local-first English → Slovak video dubbing for Windows (and, experimentally, Apple Silicon Macs). Speech recognition (faster-whisper; on a Mac Whisper through Apple MLX),
+Local-first English → Slovak video dubbing for Windows (and, experimentally, Apple Silicon Macs). By default, speech recognition (faster-whisper; on a Mac Whisper through Apple MLX),
 translation (Ollama) and Slovak speech (Supertonic 3) all run on your computer; no media is
-uploaded anywhere and no paid API is used. If you want, your own Claude or ChatGPT subscription can translate
-instead: then the text of the dialogue (never the video or its sound) is sent to Anthropic or OpenAI. Plan: [PLAN.md](PLAN.md), status: [TASKS.md](TASKS.md),
+uploaded anywhere and no paid API is used. Plan: [PLAN.md](PLAN.md), status: [TASKS.md](TASKS.md),
 measured quality and limits: [docs/QUALITY.md](docs/QUALITY.md), licences: [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Requirements (native Windows)
@@ -11,8 +10,6 @@ measured quality and limits: [docs/QUALITY.md](docs/QUALITY.md), licences: [docs
 - [uv](https://docs.astral.sh/uv/) and FFmpeg (full build) on `PATH`
 - [Ollama](https://ollama.com) with a translation model: `ollama pull translategemma:4b`
 - Node.js 20+ (only to build the web UI)
-- Optional, instead of Ollama: [Claude Code](https://code.claude.com/docs/en/setup) or
-  [Codex](https://developers.openai.com/codex/cli), signed in with your own subscription
 
 ## Install (Windows)
 See [docs/INSTALL.md](docs/INSTALL.md): run the setup wizard, then start *LocalDub Studio* from the Start menu (it opens in its own window).
@@ -41,12 +38,6 @@ dub, download the MP4 and the Slovak/English `.srt`, or change settings and re-r
 affected steps re-run). Below the preview a timeline shows the waveform and the lines: drag a block to
 retime it, drag its edges to resize, or click it to jump there; the lane underneath shows where the Slovak speech
 really lands. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
-
-## Claude or ChatGPT instead of the local translation
-Off by default. Turn on *Claude and ChatGPT accounts* in the app settings (the icon at the top right), press *Sign in and
-choose a model*, sign in (the window of Claude Code or Codex opens) and choose a model for new dubs. The editor can then also suggest a better or a shorter wording for a line. The use counts
-towards the limits of your plan, and the terms of Anthropic or OpenAI apply to you. What is sent and how the programs are
-closed off: [SECURITY.md](SECURITY.md). On the command line: `LOCALDUB_CLOUD_ACCOUNTS=true`.
 
 ## Command line
 ```powershell

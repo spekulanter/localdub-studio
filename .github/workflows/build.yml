@@ -187,7 +187,7 @@ jobs:
             if ($health.version -ne $want) { throw "Version $($health.version) runs after the update, not $want" }
             $options = Invoke-RestMethod 'http://127.0.0.1:8765/api/options'
             if ($options.max_upload_mb -ne 9000) { throw 'The settings of the old version are gone' }
-            if ($options.cloud_accounts -ne $false) { throw 'The Claude and ChatGPT accounts must be off until the user turns them on' }
+            if ($options.cloud_accounts -ne $false) { throw 'cloud_accounts must be off until the user turns it on' }
           }
           exit 0
 

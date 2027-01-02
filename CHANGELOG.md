@@ -3,18 +3,11 @@
 All notable changes to LocalDub Studio. Versions are pre-releases: see docs/QUALITY.md for what has and
 has not been tested before relying on a feature.
 
-## [Unreleased]
-
-### Fixed
-- When Codex ends in the middle of a translation, the next try no longer waits a minute for an answer that cannot come.
-
 ## [0.7.4] - 2027-01-02
 
 Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.
 
 ### Added
-- **How much Claude or ChatGPT thinks** can also be set on the new-dub page, right below the translator. It is the same
-  setting as on the AI models page.
 - **"Look for a new version now"** in the app settings (the icon at the top right). It says whether you have the newest version;
   a newer one is offered at the top of the page, also if you had put it off.
 
@@ -33,24 +26,14 @@ is still experimental.
 - **The language of the video is detected by itself** in a new dub; before, English was set. The language you choose is
   remembered as before. With a recognition model that must be told the language, English stays set.
 
-### Added (0.7.2)
-- **How much Claude and ChatGPT think** can be chosen next to their model on the AI models page, if you turned these accounts
-  on in the app settings. It is medium until you change it.
-
 ### Fixed (0.7.2)
 - **A YouTube link that is refused for the moment** is tried again by itself, up to four times, and yt-dlp is updated before
   the last try. What to do about a lasting refusal is explained in Slovak, with the sign-in of your own browser right below.
 
 ## [0.7.2] - 2027-01-01
 
-LocalDub no longer gives up when YouTube refuses a link for a moment, and you choose how much Claude and ChatGPT think.
+LocalDub no longer gives up when YouTube refuses a link for a moment.
 Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.
-
-### Added
-- **How much Claude and ChatGPT think** can be chosen next to their model on the AI models page, for each account, if you
-  turned the accounts on in the app settings. It is medium until you change it. Before, LocalDub sent no level, so the
-  programs used the one set for your other work. The choice counts for whole translations and for the suggestions in the
-  editor.
 
 ### Fixed
 - **A YouTube link that is refused for the moment** ("Sign in to confirm you're not a bot", error 403, a lost connection) is
@@ -73,11 +56,6 @@ The first normal release after 0.5.12. It brings everything from the pre-release
   two dubs.
 
 Your projects, edits, settings and downloaded models stay. The Mac version is still experimental.
-
-### Changed
-- **The Claude and ChatGPT accounts are off** until you turn them on in the app settings (the icon at the top right). Until then
-  nothing in the program offers them, and translation is local. If you used them in a pre-release, turn them on once; your
-  chosen model comes back.
 
 ### Fixed
 - The Mac version can be built again. 0.7.0 has none: a type check stopped its build.
@@ -103,16 +81,7 @@ A new window. The dubbing itself, your projects and the downloaded models stay a
 
 ## [0.6.0] - 2027-01-01
 
-A security and repair release after a full audit ([docs/AUDIT-2027-01.md](docs/AUDIT-2027-01.md)), with one new feature.
-
-### Added
-- **Translate with your own Claude or ChatGPT subscription (optional).** Sign in on the AI models page; LocalDub opens
-  the sign-in of the official program (Claude Code or Codex), which has to be installed, and never sees your password.
-  Then pick a Claude or GPT model instead of a local one. Only the text of the dialogue is sent, never the video or its
-  sound. The local model stays the default. When the limit of the plan is reached, finished lines are kept and the dub
-  continues from there later. With such a model Ollama is not needed.
-- **Wording suggestions in the editor.** *Suggest better* and *Suggest shorter* offer up to three versions of a line from the
-  same account. Nothing changes until you save.
+A security and repair release after a full audit ([docs/AUDIT-2027-01.md](docs/AUDIT-2027-01.md)).
 
 ### Security
 - The server answers only its own window. Before, a web page open in your browser could read or delete projects.

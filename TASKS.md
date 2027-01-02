@@ -56,12 +56,10 @@ Legend: [x] done and verified · [~] implemented, not yet verified on real data 
 - [x] UI redesign ("dubbing booth": paper/ink light theme, console dark theme, signal accent, Fraunces + IBM Plex, meter-style progress, new shell); checked on screenshots in light and dark in real Edge
 - [x] Release 0.2.0 prepared: CHANGELOG-driven release notes (the build fails if the section is missing), upgrade-from-0.1.x tests, uninstall removes the YouTube tools
 
-## 0.6.0 — Audit and accounts
+## 0.6.0 — Audit
 - [x] Full audit with fixes: docs/AUDIT-2027-01.md
-- [x] Translation and wording suggestions through the user's Claude Code or Codex (opt-in); a whole 40 s dub through Claude, `verify` PASS
 - [x] Run the new CI workflows and the installer build (pre-release 0.6.0)
-- [x] Decide whether public builds show the accounts: shipped switched off, a switch in the app settings (0.7.1)
-- [ ] A long video through Claude or ChatGPT; somebody judges the Slovak
+- [ ] A long video; somebody judges the Slovak
 
 ## 0.7.0 — New window
 - [x] New look of all pages, own player, editor side by side, AI models in four steps; checked on screenshots in both themes and both languages, `e2e` scripts adapted (i18n and youtube not run again)

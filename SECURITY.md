@@ -17,19 +17,10 @@ Only the newest release gets fixes.
 - **Downloads are checked.** Models come from pinned revisions; programs (FFmpeg, yt-dlp, Deno,
   Ollama, updates of LocalDub) are compared with a published SHA-256 before they are used.
 - **Model files are data, not programs.** Weights are loaded without running code from them.
+- **Your dubs stay on this computer by default.** A feature that would send text to a service is off until
+  you turn it on in the app, which says there what is sent and to whom.
 - **Video titles and dialogue are somebody else's text.** They are never put into a command line
   that a shell reads.
-
-## Claude and ChatGPT accounts (optional)
-
-- LocalDub starts the official programs, Claude Code and Codex, that you installed. You sign in in
-  their own window. LocalDub never sees, reads or stores a password or a token.
-- Sent: the text of the dialogue, the speaker labels (`S1`, `S2`, ...) and, for a suggestion, the
-  lines around the one you are editing. Never the video, its sound, its name or your other files.
-- The programs are started without tools, without your other connected servers, in an empty folder
-  and without API keys from the environment, because the dialogue may come from a stranger's video.
-- Off by default. Until you turn it on in the app settings, the window does not offer it and the server
-  refuses it; the programs are not even started.
 
 ## Known limits
 
